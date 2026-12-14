@@ -15,6 +15,13 @@ Gratis, tanpa iklan. by: agustriian
 - Responsive: navigasi bawah di HP, sidebar di tablet/laptop, baca 2 kolom di laptop
 - PWA: bisa di-install ke layar utama, teks Al-Qur'an yang pernah dibuka tersedia offline
 
+## Baru di versi 2.3
+
+- **Mushaf standar 15 baris** (Mushaf Madinah 604 halaman): setiap baris, kata, kepala surat dan basmalah jatuh persis seperti mushaf cetak, dengan font resmi KFGQPC Hafs. Data halaman ada di `public/mushaf` (tidak perlu internet untuk teksnya; sumber & lisensi di `public/mushaf/SOURCES.md`).
+- **Blok warna ala Tikrar**: tombol 4 kotak berwarna membagi tiap halaman jadi 4 blok (batas blok di akhir ayat), plus tombol "Ulang blok" untuk memutar murottal satu blok ×1/×3/×5/×10.
+- **Game baru: Tebak Arti Surat** (nama surat → arti, dan arti → nama surat).
+- Tombol WhatsApp "Lapor masalah" dan "Kirim saran" dihapus dari Profil.
+
 ## Baru di versi 2.1
 - **Tafsir** Kemenag per ayat (tombol "Tafsir" di setiap ayat)
 - **Hafalan terpandu**: Dengar (3/5/7×) → Ikuti → Tutup (cek suara) → Sambung dengan ayat sebelumnya

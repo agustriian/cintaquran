@@ -92,6 +92,41 @@ body {
   box-shadow: inset 0 0 0 3px #FFFDF6, inset 0 0 0 4px rgb(15 82 87 / 0.35);
 }
 .mushaf-hidden { filter: blur(7px); opacity: 0.55; user-select: none; }
+
+/* Mushaf standar 15 baris (font KFGQPC Hafs, dibagikan tanpa diubah) */
+@font-face {
+  font-family: 'KFGQPC Hafs';
+  src: url('/fonts/UthmanicHafs-v-3.0.ttf') format('truetype');
+  font-display: block;
+}
+.font-hafs { font-family: 'KFGQPC Hafs', 'Amiri Quran', serif; }
+.mushaf-lines { position: relative; margin-inline: auto; }
+.mushaf-line { position: relative; z-index: 1; display: flex; align-items: center; white-space: nowrap; }
+.mushaf-line.justify { justify-content: space-between; }
+.mushaf-line.center { justify-content: center; gap: 0.28em; }
+.mw { border-radius: 0.3em; cursor: pointer; transition: background-color .15s; }
+.mw.sel { background: rgb(var(--coral-soft, 255 228 219)); box-shadow: 0 0 0 0.12em rgb(var(--coral-soft, 255 228 219)); }
+.mw.play { background: rgb(15 82 87 / 0.14); box-shadow: 0 0 0 0.12em rgb(15 82 87 / 0.14); }
+.mw-end { color: #0F5257; }
+.dark .mw-end { color: #6CC7BD; }
+.dark .mw.play { background: rgb(64 170 160 / 0.25); box-shadow: 0 0 0 0.12em rgb(64 170 160 / 0.25); }
+.surah-head {
+  position: relative; display: flex; align-items: center; justify-content: center; width: 100%; height: 82%;
+  border: 1.5px solid #C9A24A; border-radius: 0.35em;
+  background: linear-gradient(90deg, rgb(15 82 87 / 0.07), rgb(201 162 74 / 0.18) 50%, rgb(15 82 87 / 0.07));
+  box-shadow: inset 0 0 0 0.14em #FFFDF6, inset 0 0 0 0.19em rgb(15 82 87 / 0.4);
+}
+.surah-head::before, .surah-head::after {
+  content: ''; position: absolute; top: 50%; width: 0.55em; height: 0.55em; background: #C9A24A; transform: translateY(-50%) rotate(45deg);
+}
+.surah-head::before { left: 0.6em; }
+.surah-head::after { right: 0.6em; }
+.dark .surah-head { box-shadow: inset 0 0 0 0.14em #142729, inset 0 0 0 0.19em rgb(64 170 160 / 0.45); }
+.tk-band { position: absolute; z-index: 0; border-radius: 0.35em; pointer-events: none; }
+.tk-0 { background: #DCEFD9; } .tk-1 { background: #F4E8CC; } .tk-2 { background: #D7E8F5; } .tk-3 { background: #F7DCE3; }
+.dark .tk-0 { background: rgb(120 190 110 / 0.18); } .dark .tk-1 { background: rgb(220 180 90 / 0.18); }
+.dark .tk-2 { background: rgb(100 160 220 / 0.18); } .dark .tk-3 { background: rgb(230 120 150 / 0.18); }
+.tk-dot-0 { background: #8CC584; } .tk-dot-1 { background: #DDB862; } .tk-dot-2 { background: #7FB2DD; } .tk-dot-3 { background: #E792A8; }
 .dark .mushaf-paper { background: #142729; box-shadow: none; }
 .dark .mushaf-frame { border-color: #40AAA0; }
 .dark .surah-banner { box-shadow: inset 0 0 0 3px #142729, inset 0 0 0 4px rgb(64 170 160 / 0.4); }
