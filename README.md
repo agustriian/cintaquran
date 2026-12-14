@@ -1,73 +1,47 @@
-# React + TypeScript + Vite
+# CintaQuran — Hafalan & Murojaah
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Aplikasi web (PWA) untuk membaca Al-Qur'an, setor hafalan pakai suara, dan murojaah sambil main.
+Gratis, tanpa iklan. by: agustriian
 
-Currently, two official plugins are available:
+## Fitur (Fase 1)
+- **Beranda**: jadwal 5 waktu sholat, target hafalan harian, streak, "Lanjutkan", ayat hari ini
+- **Al-Qur'an**: daftar surat/juz/ditandai, cari surat atau `2:255`, baca dengan latin & terjemahan,
+  murottal per ayat (5 qori), ulang ayat ×1/3/5/10, rentang ayat, kecepatan, tandai ayat, terakhir dibaca
+- **Setor Hafalan (beta)**: ayat disembunyikan, baca dari hafalan, kata muncul saat benar;
+  kata terlewat/salah ditandai merah; mode Tersembunyi / Kata awal / Samar; mode cek manual bila browser tak mendukung suara
+- **Hafalanku**: level & XP, progres Juz 30 / semua surat, perlu diulang, sedang dihafal, ubah status per surat
+- **Main**: 6 permainan (Sambung, Lengkapi, Puzzle, Tebak Surat/Ayat/Juz) dari hafalanku, Juz 30, juz/surat tertentu, atau acak
+- **Jadwal Sholat** (offline, bisa tandai sholat), **Kiblat** (kompas HP), **Profil** (nama, target, lokasi, mode gelap, hari udzur, unduh offline)
+- Responsive: navigasi bawah di HP, sidebar di tablet/laptop, baca 2 kolom di laptop
+- PWA: bisa di-install ke layar utama, teks Al-Qur'an yang pernah dibuka tersedia offline
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+## Bug lama yang diperbaiki
+- Sambung Ayat: ayat terakhir surat tidak lagi "disambung" ke surat berikutnya
+- Tebak Nomor Ayat: pilihan tidak lagi melebihi jumlah ayat surat
+- Puzzle Ayat: ayat yang terlalu panjang dipotong (maks. 8 kata) supaya bisa dimainkan
+- Lengkapi Ayat: pilihan jawaban tidak ada yang kembar
 
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+## Menjalankan
+```bash
+npm install
+npm run dev      # mode pengembangan
+npm run build    # hasil di folder dist/
+npm run preview  # coba hasil build
 ```
+Deploy: unggah ke GitHub lalu import di Vercel (framework: Vite, output: `dist`). Router memakai hash (`#/`), jadi tidak perlu pengaturan rewrite.
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+## Catatan teknis
+- Data: API equran.id v2 (teks & terjemahan Kemenag RI, audio). Dicache oleh service worker.
+- Pengenalan suara: Web Speech API bawaan browser (Chrome/Edge, butuh internet; Chrome mengirim audio ke server Google).
+  Fase 2: model khusus Qur'an `tarteel-ai/whisper-base-ar-quran` yang berjalan di perangkat.
+- Jadwal sholat: library `adhan` (Subuh 20°, Isya 18°, ihtiyat 2 menit), bisa beda 1–2 menit dari jadwal resmi Kemenag.
+- Progres disimpan di localStorage perangkat (belum ada akun).
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+## Struktur
+```
+src/
+  App.tsx              router
+  components/          Layout (nav bawah/sidebar), Icon (ikon ilustrasi), ui
+  lib/                 quran (API, juz, normalisasi Arab), store (progres), game, speech, prayer, hooks
+  pages/               Home, QuranList, QuranRead, Setor, SetorRun, Hafalanku, GameHub, GamePlay, Sholat, Kiblat, Profil
 ```
