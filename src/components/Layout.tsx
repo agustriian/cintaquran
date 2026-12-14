@@ -33,6 +33,8 @@ const SIDE = [
   { to: '/setor', label: 'Setor Hafalan', icon: 'mic' },
   { to: '/hafalanku', label: 'Hafalanku', icon: 'trophy' },
   { to: '/main', label: 'Main', icon: 'game' },
+  { to: '/dzikir', label: 'Dzikir & Doa', icon: 'tasbih' },
+  { to: '/ramadhan', label: 'Ramadhan', icon: 'moon' },
   { to: '/sholat', label: 'Jadwal Sholat', icon: 'mosque' },
   { to: '/kiblat', label: 'Kiblat', icon: 'compass' },
   { to: '/profil', label: 'Profil', icon: 'user' },
@@ -40,7 +42,7 @@ const SIDE = [
 
 export default function Layout() {
   const loc = useLocation();
-  const hideBottom = loc.pathname.startsWith('/main/play') || /^\/quran\/\d+/.test(loc.pathname) || loc.pathname.startsWith('/setor/');
+  const hideBottom = loc.pathname.startsWith('/main/play') || /^\/quran\/\d+/.test(loc.pathname) || loc.pathname.startsWith('/setor/') || loc.pathname.startsWith('/hafal/') || loc.pathname.startsWith('/main/lisan');
   const state = useStore((s) => s);
   const streak = streakOf(state);
   const today = state.days[dayKey()]?.ayat ?? 0;

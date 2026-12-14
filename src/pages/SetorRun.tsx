@@ -3,7 +3,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import Icon from '../components/Icon';
 import { BackButton, ErrorBox, Skeleton } from '../components/ui';
 import { useNow, useSurah } from '../lib/hooks';
-import { arabicWords, normalizeArabic } from '../lib/quran';
+import { arabicWords, ayahAudio, normalizeArabic } from '../lib/quran';
 import { createRecognizer, matchWords, speechSupported, type Matcher, type WordState } from '../lib/speech';
 import { addXp, getState, setHafal, setState, useStore } from '../lib/store';
 
@@ -133,7 +133,7 @@ export default function SetorRun() {
   const playAyah = (n: number) => {
     const a = data?.ayat.find((x) => x.nomorAyat === n);
     if (a && audio.current) {
-      audio.current.src = a.audio[qori] ?? a.audio['05'];
+      audio.current.src = ayahAudio(surah, a, qori);
       audio.current.play().catch(() => {});
     }
   };

@@ -1,8 +1,11 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { IosInstallSheet, useInstall } from '../components/InstallPrompt';
+import { shareProgressCard } from '../lib/sharecard';
+import { APP_VERSION, waLink } from '../lib/support';
 import Icon from '../components/Icon';
 import { Page, PageHeader } from '../components/ui';
 import { fetchSurah, fetchSurahList } from '../lib/quran';
-import { dayKey, levelOf, setProfile, setState, streakOf, useStore } from '../lib/store';
+import { dayKey, exportData, importData, levelOf, setProfile, setState, streakOf, useStore } from '../lib/store';
 import { LocationSheet } from './Sholat';
 
 export default function Profil() {
@@ -11,6 +14,21 @@ export default function Profil() {
   const [loc, setLoc] = useState(false);
   const [dl, setDl] = useState<{ n: number; err: number } | null>(null);
   const lv = levelOf(s.xp);
+  const ins = useInstall();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [impMsg, setImpMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const hafalCount = Object.values(s.hafalan).filter((h) => h.status === 'hafal' || h.status === 'lancar').length;
+
+  const onImport = async (f: File | undefined) => {
+    if (!f) return;
+    if (!confirm('Pulihkan data dari file ini? Progres di perangkat ini akan diganti isi file cadangan.')) return;
+    try {
+      setImpMsg({ ok: true, text: await importData(f) });
+    } catch (e) {
+      setImpMsg({ ok: false, text: (e as Error).message });
+    }
+    if (fileRef.current) fileRef.current.value = '';
+  };
   const dk = dayKey();
   const udzur = !!s.days[dk]?.udzur;
 
@@ -110,6 +128,21 @@ export default function Profil() {
           </div>
 
           <div className="card p-5">
+            <p className="text-sm font-extrabold">Cadangan data</p>
+            <p className="text-xs text-muted mt-1 leading-relaxed">Semua progres tersimpan di perangkat ini. Simpan file cadangan supaya bisa dipindah ke HP lain atau dipulihkan kalau data browser terhapus.</p>
+            <div className="grid grid-cols-2 gap-2 mt-3">
+              <button className="btn-teal" onClick={exportData}>
+                Ekspor data
+              </button>
+              <button className="btn-ghost" onClick={() => fileRef.current?.click()}>
+                Impor data
+              </button>
+            </div>
+            <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" aria-label="Pilih file cadangan" onChange={(e) => onImport(e.target.files?.[0])} />
+            {impMsg && <p className={'text-xs font-bold mt-2 ' + (impMsg.ok ? 'text-teal' : 'text-danger')}>{impMsg.text}</p>}
+          </div>
+
+          <div className="card p-5">
             <p className="text-sm font-extrabold">Hapus semua progres</p>
             <p className="text-xs text-muted mt-1">XP, streak, hafalan, dan tanda ayat di perangkat ini akan hilang.</p>
             <button
@@ -127,10 +160,38 @@ export default function Profil() {
         </section>
       </div>
 
+      <div className="grid md:grid-cols-2 gap-4 mt-4">
+        <section className="card p-5">
+          <p className="text-sm font-extrabold">Bantuan & dukungan</p>
+          <p className="text-xs text-muted mt-1">Langsung terhubung ke WhatsApp admin CintaQuran.</p>
+          <div className="grid grid-cols-2 gap-2 mt-3">
+            <a className="btn bg-[#25D366] text-white" href={waLink('bantuan')} target="_blank" rel="noopener noreferrer">Tanya admin</a>
+            <a className="btn-ghost" href={waLink('bug')} target="_blank" rel="noopener noreferrer">Lapor masalah</a>
+            <a className="btn-ghost" href={waLink('saran')} target="_blank" rel="noopener noreferrer">Kirim saran</a>
+            <a className="btn bg-coral-soft text-ink" href={waLink('dukung')} target="_blank" rel="noopener noreferrer">Dukung kami</a>
+          </div>
+        </section>
+        <section className="card p-5 flex flex-col gap-3">
+          <p className="text-sm font-extrabold">Aplikasi</p>
+          {ins.installed ? (
+            <p className="text-xs font-bold text-teal">CintaQuran sudah terpasang sebagai aplikasi.</p>
+          ) : ins.canInstall ? (
+            <button className="btn-coral" onClick={ins.install}>Pasang sebagai aplikasi</button>
+          ) : (
+            <p className="text-xs text-muted">Untuk memasang: buka menu browser (⋮) lalu pilih “Tambahkan ke layar utama” / “Instal aplikasi”.</p>
+          )}
+          <button className="btn-ghost" onClick={() => shareProgressCard({ name: p.name, streak: streakOf(s), hafal: hafalCount, xp: s.xp, level: `Level ${lv.level} · ${lv.title}` })}>
+            Bagikan kartu progresku
+          </button>
+        </section>
+      </div>
+      <IosInstallSheet open={ins.iosHelp} onClose={ins.closeIosHelp} />
+
       <footer className="text-center mt-10 text-xs text-muted font-semibold">
         <p>CintaQuran · gratis & tanpa iklan</p>
         <p className="mt-1">Data Al-Qur'an & terjemahan: equran.id (Kemenag RI)</p>
-        <p className="mt-1">by: agustriian</p>
+        <p className="mt-1">Teks dzikir & doa: dataset Dua & Dhikr (fitrahive, MIT) · Audio: equran.id & everyayah.com</p>
+        <p className="mt-1">versi {APP_VERSION} · by: agustriian</p>
       </footer>
       <LocationSheet open={loc} onClose={() => setLoc(false)} />
     </Page>

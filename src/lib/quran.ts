@@ -25,13 +25,65 @@ export interface SurahDetail extends Surah {
 
 const API = 'https://equran.id/api/v2';
 
-export const QORI: { id: string; name: string }[] = [
+export interface Qori {
+  id: string;
+  name: string;
+  /** equran: pakai URL audio dari API equran.id; lainnya: folder everyayah.com */
+  folder?: string;
+  note?: string;
+}
+
+export const QORI: Qori[] = [
   { id: '05', name: 'Misyari Rasyid Al-Afasi' },
-  { id: '03', name: 'Abdurrahman as-Sudais' },
+  { id: '03', name: 'Abdurrahman As-Sudais' },
+  { id: '06', name: 'Yasser Al-Dosari' },
   { id: '01', name: 'Abdullah Al-Juhany' },
   { id: '02', name: 'Abdul Muhsin Al-Qasim' },
   { id: '04', name: 'Ibrahim Al-Dossari' },
+  { id: 'husary-muallim', name: 'Mahmud Khalil Al-Husary (Muallim)', folder: 'Husary_Muallim_128kbps', note: 'Pelan, cocok untuk menghafal' },
+  { id: 'husary', name: 'Mahmud Khalil Al-Husary', folder: 'Husary_128kbps' },
+  { id: 'basit', name: 'Abdul Basit Abdus Samad (Murattal)', folder: 'Abdul_Basit_Murattal_192kbps' },
+  { id: 'minshawi', name: 'Muhammad Shiddiq Al-Minshawi', folder: 'Minshawy_Murattal_128kbps' },
+  { id: 'maher', name: "Maher Al-Mu'aiqly", folder: 'MaherAlMuaiqly128kbps' },
+  { id: 'shuraim', name: "Sa'ud Asy-Syuraim", folder: 'Saood_ash-Shuraym_128kbps' },
+  { id: 'ghamidi', name: "Sa'ad Al-Ghamidi", folder: 'Ghamadi_40kbps' },
+  { id: 'shatri', name: 'Abu Bakar Asy-Syatiri', folder: 'Abu_Bakr_Ash-Shaatree_128kbps' },
+  { id: 'hudhaify', name: "Ali Al-Hudzaifi", folder: 'Hudhaify_128kbps' },
+  { id: 'ajmi', name: 'Ahmad Al-Ajmi', folder: 'ahmed_ibn_ali_al_ajamy_128kbps' },
+  { id: 'ayyub', name: 'Muhammad Ayyub', folder: 'Muhammad_Ayyoub_128kbps' },
+  { id: 'jibril', name: 'Muhammad Jibril', folder: 'Muhammad_Jibreel_128kbps' },
+  { id: 'qatami', name: 'Nasser Al-Qatami', folder: 'Nasser_Alqatami_128kbps' },
+  { id: 'rifai', name: "Hani Ar-Rifa'i", folder: 'Hani_Rifai_192kbps' },
+  { id: 'budair', name: 'Shalah Al-Budair', folder: 'Salah_Al_Budair_128kbps' },
+  { id: 'basfar', name: 'Abdullah Basfar', folder: 'Abdullah_Basfar_192kbps' },
+  { id: 'qahtani', name: 'Khalid Al-Qahtani', folder: 'Khaalid_Abdullaah_al-Qahtaanee_192kbps' },
 ];
+
+/** URL audio satu ayat untuk qori tertentu. */
+export function ayahAudio(surah: number, ayat: Ayat, qoriId: string): string {
+  const q = QORI.find((x) => x.id === qoriId);
+  if (q?.folder) return `https://everyayah.com/data/${q.folder}/${String(surah).padStart(3, '0')}${String(ayat.nomorAyat).padStart(3, '0')}.mp3`;
+  return ayat.audio[qoriId] ?? ayat.audio['05'] ?? Object.values(ayat.audio)[0] ?? '';
+}
+
+export const qoriName = (id: string) => QORI.find((q) => q.id === id)?.name ?? QORI[0].name;
+
+// ---------- Tafsir (Kemenag, dari equran.id) ----------
+const tafsirCache = new Map<number, Record<number, string>>();
+export async function fetchTafsir(nomor: number): Promise<Record<number, string>> {
+  const c = tafsirCache.get(nomor);
+  if (c) return c;
+  const d = await getJson(`${API}/tafsir/${nomor}`);
+  const list: { ayat?: number; nomorAyat?: number; teks?: string; tafsir?: string }[] = Array.isArray(d?.tafsir) ? d.tafsir : [];
+  const map: Record<number, string> = {};
+  list.forEach((t) => {
+    const n = t.ayat ?? t.nomorAyat;
+    const txt = t.teks ?? t.tafsir;
+    if (n && txt) map[n] = txt;
+  });
+  tafsirCache.set(nomor, map);
+  return map;
+}
 
 let surahListCache: Surah[] | null = null;
 let surahListPromise: Promise<Surah[]> | null = null;

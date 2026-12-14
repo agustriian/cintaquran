@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Icon from '../components/Icon';
 import { LogoMark } from '../components/Layout';
 import { Page } from '../components/ui';
@@ -7,6 +7,9 @@ import { dayKey, daysSince, needReview, streakOf, useStore, setState } from '../
 import { fmtTime, hijriToday, nextPrayer } from '../lib/prayer';
 import { useNow, useSurahList } from '../lib/hooks';
 import { fetchSurah } from '../lib/quran';
+import { shareAyatCard } from '../lib/sharecard';
+import { waLink } from '../lib/support';
+import { ramadhanInfo } from './Ramadhan';
 
 const DAILY_REFS: [number, number][] = [
   [94, 6], [13, 28], [3, 139], [29, 69], [94, 5], [65, 3], [39, 53], [2, 286], [20, 114], [2, 152], [93, 5], [8, 46],
@@ -83,6 +86,11 @@ export default function Home() {
   const st = s.setorTarget;
   const sName = (n: number) => surahs?.find((x) => x.nomor === n)?.namaLatin ?? `Surat ${n}`;
   const lastCount = s.lastRead ? surahs?.find((x) => x.nomor === s.lastRead!.surah)?.jumlahAyat : undefined;
+  const ram = useMemo(() => ramadhanInfo(now, (y) => s.ramadhan[y]?.shift ?? 0), [dk, s.ramadhan]); // eslint-disable-line react-hooks/exhaustive-deps
+  const dz = s.dzikir[dk];
+  const hourNow = now.getHours();
+  const dzKey = hourNow >= 15 || hourNow < 3 ? 'petang' : 'pagi';
+  const dzikirSub = dz?.[dzKey]?.length ? `${dz[dzKey].length}/19 dzikir ${dzKey}` : `Dzikir ${dzKey} & doa harian`;
   const dateStr = now.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
   const markPrev = () =>
@@ -187,17 +195,32 @@ export default function Home() {
             </div>
           </section>
 
+          {ram && (ram.active || ram.daysLeft <= 45) && (
+            <Link to="/ramadhan" className="rounded-[24px] bg-sun-soft p-4 flex items-center gap-3">
+              <span className="w-12 h-12 rounded-2xl bg-card flex items-center justify-center shrink-0">
+                <Icon name="moon" size={32} />
+              </span>
+              <span className="flex-1 min-w-0">
+                <span className="block font-display text-lg font-bold">{ram.active ? `Ramadhan hari ke-${ram.dayNum}` : `Ramadhan ${ram.daysLeft} hari lagi`}</span>
+                <span className="block text-xs font-semibold text-muted">{ram.active ? 'Imsakiyah, tracker puasa & target khatam' : 'Siapkan target khatam & lihat imsakiyah'}</span>
+              </span>
+              <span className="text-coral font-extrabold text-sm">Buka →</span>
+            </Link>
+          )}
+
           <section aria-labelledby="jelajah-h">
             <h2 id="jelajah-h" className="font-display text-lg font-bold mb-2.5">
               Jelajahi
             </h2>
-            <div className="grid grid-cols-2 md:grid-cols-3 gap-2.5">
-              <Tile to="/quran" icon="quran" tint="bg-teal-soft" label="Al-Qur'an" sub="114 surat" />
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
+              <Tile to="/quran" icon="quran" tint="bg-teal-soft" label="Al-Qur'an" sub="Baca & tafsir" />
+              <Tile to="/setor?mode=hafal" icon="layers" tint="bg-sky-soft" label="Hafalkan" sub="Hafalan terpandu" />
               <Tile to="/hafalanku" icon="trophy" tint="bg-sun-soft" label="Hafalanku" sub={`${hafalCount} surat hafal`} />
-              <Tile to="/main" icon="game" tint="bg-lilac-soft" label="Main" sub="6 permainan" />
+              <Tile to="/main" icon="game" tint="bg-lilac-soft" label="Main" sub="7 permainan" />
+              <Tile to="/dzikir" icon="tasbih" tint="bg-coral-soft" label="Dzikir & Doa" sub={dzikirSub} />
+              <Tile to="/tasbih" icon="repeat" tint="bg-rose-soft" label="Tasbih" sub="Penghitung dzikir" />
               <Tile to="/sholat" icon="mosque" tint="bg-teal-soft" label="Jadwal Sholat" sub={p.city} />
               <Tile to="/kiblat" icon="compass" tint="bg-sky-soft" label="Kiblat" sub="Arah kiblat" />
-              <Tile to="/dzikir" icon="tasbih" tint="bg-coral-soft" label="Dzikir" sub="Segera hadir" />
             </div>
           </section>
 
@@ -218,15 +241,8 @@ export default function Home() {
                   <Link to={`/quran/${ayat.surah}`} className="btn bg-white/10 border border-white/25 text-white">
                     Buka surat
                   </Link>
-                  <button
-                    className="btn bg-white text-teal-deep"
-                    onClick={() => {
-                      const text = `${ayat.ar}\n\n“${ayat.id}” (${ayat.ref})\n\n— dibagikan dari CintaQuran`;
-                      if (navigator.share) navigator.share({ text }).catch(() => {});
-                      else navigator.clipboard?.writeText(text);
-                    }}
-                  >
-                    Bagikan
+                  <button className="btn bg-white text-teal-deep" onClick={() => shareAyatCard({ arab: ayat.ar, arti: ayat.id, ref: ayat.ref })}>
+                    Bagikan kartu
                   </button>
                 </div>
               </>
@@ -234,6 +250,29 @@ export default function Home() {
               <div className="relative h-32 flex items-center justify-center text-sm text-white/60">Memuat ayat…</div>
             )}
           </section>
+
+          <div className="grid md:grid-cols-2 gap-3">
+            <Link to="/ramadhan" className="card rounded-[20px] p-3.5 flex items-center gap-3">
+              <span className="w-11 h-11 rounded-[14px] bg-sun-soft flex items-center justify-center shrink-0">
+                <Icon name="moon" size={28} />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-sm font-extrabold">Mode Ramadhan</span>
+                <span className="block text-xs font-semibold text-muted truncate">{ram ? (ram.active ? `Hari ke-${ram.dayNum}` : `${ram.daysLeft} hari lagi`) : 'Imsakiyah & tracker'}</span>
+              </span>
+            </Link>
+            <a href={waLink('bantuan')} target="_blank" rel="noopener noreferrer" className="card rounded-[20px] p-3.5 flex items-center gap-3">
+              <span className="w-11 h-11 rounded-[14px] bg-[#25D366] flex items-center justify-center shrink-0">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="#fff" aria-hidden>
+                  <path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm5.3 14.1c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .1-3.3-.8-2.8-1.1-4.6-4-4.7-4.2-.1-.2-1.1-1.5-1.1-2.9s.7-2.1 1-2.4c.3-.3.6-.3.8-.3h.6c.2 0 .4 0 .6.5l.9 2.1c.1.2.1.4 0 .6l-.4.6-.4.4c-.1.1-.3.3-.1.6.2.3.7 1.2 1.6 2 1.1 1 2 1.3 2.3 1.4.3.1.5.1.6-.1l.9-1.1c.2-.3.4-.2.7-.1l2 1c.3.1.5.2.5.3.1.2.1.7-.1 1.2z" />
+                </svg>
+              </span>
+              <span className="min-w-0">
+                <span className="block text-sm font-extrabold">Butuh bantuan?</span>
+                <span className="block text-xs font-semibold text-muted truncate">Chat admin CintaQuran di WhatsApp</span>
+              </span>
+            </a>
+          </div>
         </div>
       </Page>
     </div>

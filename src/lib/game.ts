@@ -9,10 +9,6 @@ export const GAME_TYPES = [
   { id: 'tebak_juz', name: 'Tebak Juz', icon: 'book2', tint: 'bg-coral-soft', desc: 'Ayat ini di juz berapa?' },
 ] as const;
 
-export const SOON_GAMES = [
-  { id: 'lisan', name: 'Sambung Ayat Lisan', icon: 'mic', tint: 'bg-coral-soft' },
-  { id: 'duel', name: 'Duel 2 Pemain', icon: 'swords', tint: 'bg-lilac-soft' },
-];
 
 export type GameType = (typeof GAME_TYPES)[number]['id'];
 

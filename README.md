@@ -15,6 +15,18 @@ Gratis, tanpa iklan. by: agustriian
 - Responsive: navigasi bawah di HP, sidebar di tablet/laptop, baca 2 kolom di laptop
 - PWA: bisa di-install ke layar utama, teks Al-Qur'an yang pernah dibuka tersedia offline
 
+## Baru di versi 2.1
+- **Tafsir** Kemenag per ayat (tombol "Tafsir" di setiap ayat)
+- **Hafalan terpandu**: Dengar (3/5/7×) → Ikuti → Tutup (cek suara) → Sambung dengan ayat sebelumnya
+- **Sambung Ayat Lisan**: syekh membaca satu ayat, kamu menyambung dengan suara, bergantian
+- **23 pilihan qori** (equran.id + everyayah.com), termasuk Al-Husary Muallim yang pelan untuk menghafal
+- **Dzikir pagi, petang, setelah sholat, doa harian & doa pilihan** dengan penghitung, plus **tasbih digital**
+- **Mode Ramadhan**: hitung mundur, imsakiyah, imsak/buka, checklist puasa-tarawih-sedekah-tilawah, target khatam 30 juz
+- **Kartu share** ayat & progres (gambar 1080×1350 untuk WA/IG Story)
+- **Bantuan & dukungan via WhatsApp** (tanya, lapor masalah, saran, dukung)
+- **Ekspor / impor data** (file cadangan .json) karena semua data disimpan di perangkat
+- **Ajakan "Pasang sebagai aplikasi"** saat website dibuka (Android/desktop) + panduan untuk iPhone
+
 ## Bug lama yang diperbaiki
 - Sambung Ayat: ayat terakhir surat tidak lagi "disambung" ke surat berikutnya
 - Tebak Nomor Ayat: pilihan tidak lagi melebihi jumlah ayat surat
@@ -35,7 +47,9 @@ Deploy: unggah ke GitHub lalu import di Vercel (framework: Vite, output: `dist`)
 - Pengenalan suara: Web Speech API bawaan browser (Chrome/Edge, butuh internet; Chrome mengirim audio ke server Google).
   Fase 2: model khusus Qur'an `tarteel-ai/whisper-base-ar-quran` yang berjalan di perangkat.
 - Jadwal sholat: library `adhan` (Subuh 20°, Isya 18°, ihtiyat 2 menit), bisa beda 1–2 menit dari jadwal resmi Kemenag.
-- Progres disimpan di localStorage perangkat (belum ada akun).
+- Progres disimpan di localStorage perangkat (belum ada akun). Gunakan Ekspor/Impor di Profil untuk pindah perangkat.
+- Teks dzikir & doa: dataset Dua & Dhikr oleh fitrahive (lisensi MIT), lengkap dengan rujukan hadits.
+- Audio qori tambahan: everyayah.com.
 
 ## Struktur
 ```

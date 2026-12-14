@@ -3,7 +3,8 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import Icon from '../components/Icon';
 import { BackButton, ErrorBox, Sheet, Skeleton, Toggle } from '../components/ui';
 import { useSurah } from '../lib/hooks';
-import { QORI, juzOf } from '../lib/quran';
+import { QORI, ayahAudio, fetchTafsir, juzOf, qoriName } from '../lib/quran';
+import { shareAyatCard } from '../lib/sharecard';
 import { setProfile, setState, useStore } from '../lib/store';
 import { NumBadge, SurahListPanel } from './QuranList';
 
@@ -27,6 +28,7 @@ export default function QuranRead() {
   const [range, setRange] = useState<{ from: number; to: number } | null>(null);
   const [loop, setLoop] = useState(false);
   const [sheet, setSheet] = useState(false);
+  const [tafsir, setTafsir] = useState<{ ayah: number; text: string | null; err?: boolean } | null>(null);
   const topVisible = useRef(1);
 
   // gulir ke ayat tertentu (?ayat=)
@@ -73,7 +75,7 @@ export default function QuranRead() {
     if (!data || !audio.current) return;
     repeatLeft.current = repeatN;
     setCur(i);
-    audio.current.src = data.ayat[i].audio[profile.qori] ?? data.ayat[i].audio['05'];
+    audio.current.src = ayahAudio(data.nomor, data.ayat[i], profile.qori);
     audio.current.playbackRate = rate;
     audio.current.play().catch(() => setPlaying(false));
     document.getElementById(`ayat-${data.ayat[i].nomorAyat}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -101,6 +103,13 @@ export default function QuranRead() {
       if (playing) audio.current.pause();
       else audio.current.play();
     } else playAt(i);
+  };
+
+  const openTafsir = (n: number) => {
+    setTafsir({ ayah: n, text: null });
+    fetchTafsir(surah)
+      .then((m) => setTafsir({ ayah: n, text: m[n] ?? 'Tafsir untuk ayat ini belum tersedia.' }))
+      .catch(() => setTafsir({ ayah: n, text: null, err: true }));
   };
 
   const isMarked = (a: number) => bookmarks.some((b) => b.surah === surah && b.ayah === a);
@@ -157,9 +166,13 @@ export default function QuranRead() {
                     <Icon name={playing ? 'pause' : 'play'} size={22} />
                     {playing ? 'Jeda' : 'Putar surat'}
                   </button>
-                  <Link to={`/setor/${data.nomor}`} className="btn bg-white text-teal-deep">
+                  <Link to={`/hafal/${data.nomor}`} className="btn bg-white text-teal-deep">
+                    <Icon name="layers" size={22} />
+                    Hafalkan
+                  </Link>
+                  <Link to={`/setor/${data.nomor}`} className="btn bg-white/10 border border-white/25 text-white">
                     <Icon name="mic" size={22} />
-                    Setor surat ini
+                    Setor
                   </Link>
                 </div>
               </section>
@@ -198,6 +211,14 @@ export default function QuranRead() {
                       </p>
                       {profile.showLatin && <p className="text-[13px] font-bold italic text-teal mb-1.5">{a.teksLatin}</p>}
                       {profile.showTrans && <p className="text-sm font-semibold leading-relaxed text-ink/80">{a.teksIndonesia}</p>}
+                      <div className="flex flex-wrap gap-2 mt-3">
+                        <button className="chip bg-bg border-line text-ink" onClick={() => openTafsir(a.nomorAyat)}>
+                          Tafsir
+                        </button>
+                        <button className="chip bg-bg border-line text-ink" onClick={() => shareAyatCard({ arab: a.teksArab, arti: a.teksIndonesia, ref: `QS. ${data.namaLatin}: ${a.nomorAyat}` })}>
+                          Bagikan kartu
+                        </button>
+                      </div>
                     </article>
                   );
                 })}
@@ -232,7 +253,7 @@ export default function QuranRead() {
                 <p className="font-display font-bold truncate">
                   {data.namaLatin} · Ayat {data.ayat[cur].nomorAyat}
                 </p>
-                <p className="text-xs text-white/70 truncate">{QORI.find((q) => q.id === profile.qori)?.name}</p>
+                <p className="text-xs text-white/70 truncate">{qoriName(profile.qori)}</p>
               </div>
               <button aria-label={playing ? 'Jeda' : 'Putar'} onClick={() => toggle(cur)} className="w-12 h-12 flex items-center justify-center">
                 <Icon name={playing ? 'pause' : 'play'} size={48} />
@@ -267,10 +288,11 @@ export default function QuranRead() {
         <div className="flex flex-col gap-5">
           <div>
             <p className="text-sm font-extrabold mb-2">Qori</p>
-            <div className="flex flex-col gap-1.5">
+            <div className="flex flex-col gap-1.5 max-h-64 overflow-y-auto pr-1">
               {QORI.map((q) => (
-                <button key={q.id} onClick={() => setProfile({ qori: q.id })} className={'text-left min-h-[44px] px-3 rounded-xl border text-sm font-bold ' + (profile.qori === q.id ? 'bg-teal-soft border-teal' : 'border-line')}>
+                <button key={q.id} onClick={() => { setProfile({ qori: q.id }); if (cur !== null) setTimeout(() => playAt(cur), 50); }} className={'text-left min-h-[44px] px-3 py-1.5 rounded-xl border text-sm font-bold ' + (profile.qori === q.id ? 'bg-teal-soft border-teal' : 'border-line')}>
                   {q.name}
+                  {q.note && <span className="block text-[11px] font-semibold text-muted">{q.note}</span>}
                 </button>
               ))}
             </div>
@@ -297,6 +319,16 @@ export default function QuranRead() {
             Selesai
           </button>
         </div>
+      </Sheet>
+      <Sheet open={tafsir !== null} onClose={() => setTafsir(null)} title={tafsir ? `Tafsir ${data?.namaLatin ?? ''} ayat ${tafsir.ayah}` : 'Tafsir'}>
+        {tafsir?.err && <p className="text-sm text-danger font-semibold">Gagal memuat tafsir. Periksa koneksi internet lalu coba lagi.</p>}
+        {tafsir && !tafsir.err && !tafsir.text && <p className="text-sm text-muted">Memuat tafsir…</p>}
+        {tafsir?.text && (
+          <>
+            <p className="text-sm leading-relaxed whitespace-pre-line">{tafsir.text}</p>
+            <p className="text-[11px] text-muted mt-4">Sumber: Tafsir Kementerian Agama RI melalui equran.id</p>
+          </>
+        )}
       </Sheet>
     </div>
   );
