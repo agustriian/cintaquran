@@ -6,6 +6,7 @@
 @import '@fontsource/outfit/700.css';
 @import '@fontsource/amiri/arabic-400.css';
 @import '@fontsource/amiri/arabic-700.css';
+@import '@fontsource/amiri-quran/arabic-400.css';
 
 @tailwind base;
 @tailwind components;
@@ -67,6 +68,33 @@ body {
 .cq-ic { stroke: rgb(var(--icon-ink)); }
 
 .font-arabic { font-feature-settings: 'calt', 'liga'; }
+.font-quran { font-family: 'Amiri Quran', 'Amiri', serif; font-feature-settings: 'calt', 'liga'; }
+
+/* Mushaf: kertas, bingkai ganda, kepala surat */
+.mushaf-paper {
+  background: #FFFDF6;
+  box-shadow: 0 1px 0 rgb(0 0 0 / 0.04), 0 10px 30px rgb(80 60 20 / 0.10);
+}
+.mushaf-frame {
+  border: 2px solid #0F5257;
+  outline: 1px solid #C9A24A;
+  outline-offset: -7px;
+  background:
+    radial-gradient(circle at 0 0, rgb(201 162 74 / 0.10) 0 34px, transparent 35px),
+    radial-gradient(circle at 100% 0, rgb(201 162 74 / 0.10) 0 34px, transparent 35px),
+    radial-gradient(circle at 0 100%, rgb(201 162 74 / 0.10) 0 34px, transparent 35px),
+    radial-gradient(circle at 100% 100%, rgb(201 162 74 / 0.10) 0 34px, transparent 35px);
+}
+.surah-banner {
+  max-width: 92%;
+  border: 1.5px solid #C9A24A;
+  background: linear-gradient(90deg, rgb(15 82 87 / 0.08), rgb(201 162 74 / 0.16), rgb(15 82 87 / 0.08));
+  box-shadow: inset 0 0 0 3px #FFFDF6, inset 0 0 0 4px rgb(15 82 87 / 0.35);
+}
+.mushaf-hidden { filter: blur(7px); opacity: 0.55; user-select: none; }
+.dark .mushaf-paper { background: #142729; box-shadow: none; }
+.dark .mushaf-frame { border-color: #40AAA0; }
+.dark .surah-banner { box-shadow: inset 0 0 0 3px #142729, inset 0 0 0 4px rgb(64 170 160 / 0.4); }
 
 .scrollbar-none::-webkit-scrollbar { display: none; }
 .scrollbar-none { scrollbar-width: none; }

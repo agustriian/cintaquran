@@ -24,6 +24,7 @@ export default {
         sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
         display: ['Outfit', 'system-ui', 'sans-serif'],
         arabic: ['Amiri', 'serif'],
+        quran: ['"Amiri Quran"', 'Amiri', 'serif'],
       },
       boxShadow: {
         card: '0 6px 20px rgb(15 82 87 / 0.08)',

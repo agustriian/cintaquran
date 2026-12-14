@@ -27,6 +27,7 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         navigateFallback: 'index.html',
         runtimeCaching: [
           {
@@ -34,6 +35,12 @@ export default defineConfig({
             urlPattern: /^https:\/\/equran\.id\/api\/v2\/.*/i,
             handler: 'StaleWhileRevalidate',
             options: { cacheName: 'quran-api', expiration: { maxEntries: 200, maxAgeSeconds: 60 * 60 * 24 * 90 } },
+          },
+          {
+            // halaman mushaf (rasm Utsmani)
+            urlPattern: /^https:\/\/api\.alquran\.cloud\/v1\/.*/i,
+            handler: 'StaleWhileRevalidate',
+            options: { cacheName: 'mushaf-api', expiration: { maxEntries: 700, maxAgeSeconds: 60 * 60 * 24 * 180 } },
           },
         ],
       },

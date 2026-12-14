@@ -189,8 +189,6 @@ export default function Profil() {
 
       <footer className="text-center mt-10 text-xs text-muted font-semibold">
         <p>CintaQuran · gratis & tanpa iklan</p>
-        <p className="mt-1">Data Al-Qur'an & terjemahan: equran.id (Kemenag RI)</p>
-        <p className="mt-1">Teks dzikir & doa: dataset Dua & Dhikr (fitrahive, MIT) · Audio: equran.id & everyayah.com</p>
         <p className="mt-1">versi {APP_VERSION} · by: agustriian</p>
       </footer>
       <LocationSheet open={loc} onClose={() => setLoc(false)} />
