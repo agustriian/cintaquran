@@ -6,6 +6,7 @@ import { useSurahList } from '../lib/hooks';
 import { JUZ30 } from '../lib/quran';
 import { daysSince, levelOf, needReview, setHafal, streakOf, useStore, type HafalStatus } from '../lib/store';
 import { GAME_TYPES } from '../lib/game';
+import { shareProgressCard } from '../lib/sharecard';
 
 const STATUS: { k: HafalStatus; label: string; cls: string; dot: string }[] = [
   { k: 'lancar', label: 'Lancar', cls: 'bg-teal text-white', dot: 'bg-teal' },
@@ -94,6 +95,9 @@ export default function Hafalanku() {
               </span>
             ))}
           </div>
+          <button className="chip bg-bg border-line mt-3" onClick={() => shareProgressCard({ name: s.profile.name, streak, hafal: Object.values(s.hafalan).filter((h) => h.status === 'hafal' || h.status === 'lancar').length, xp: s.xp, level: `Level ${lv.level} · ${lv.title}` })}>
+            Bagikan kartu progres
+          </button>
         </section>
       </div>
 

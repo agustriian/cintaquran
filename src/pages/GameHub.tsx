@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import Icon from '../components/Icon';
 import { Page, PageHeader } from '../components/ui';
-import { GAME_TYPES, SOON_GAMES, type GameType } from '../lib/game';
+import { Link } from 'react-router-dom';
+import { GAME_TYPES, type GameType } from '../lib/game';
 import { useSurahList } from '../lib/hooks';
 import { useStore } from '../lib/store';
 
@@ -37,13 +38,14 @@ export default function GameHub() {
                 </span>
               </button>
             ))}
-            {SOON_GAMES.map((x) => (
-              <div key={x.id} className={'relative rounded-[22px] p-4 min-h-[120px] flex flex-col justify-between gap-2 opacity-70 ' + x.tint}>
-                <span className="absolute top-3 right-3 px-2 py-0.5 rounded-full bg-card text-[10px] font-extrabold">SEGERA</span>
-                <Icon name={x.icon} size={40} />
-                <span className="font-display text-[17px] font-bold leading-tight">{x.name}</span>
-              </div>
-            ))}
+            <Link to="/main/lisan" className="relative text-left rounded-[22px] p-4 min-h-[120px] flex flex-col justify-between gap-2 transition hover:-translate-y-0.5 bg-coral-soft">
+              <span className="absolute top-3 right-3 px-2 py-0.5 rounded-full bg-coral text-white text-[10px] font-extrabold">BARU</span>
+              <Icon name="mic" size={40} />
+              <span>
+                <span className="block font-display text-[17px] font-bold leading-tight">Sambung Ayat Lisan</span>
+                <span className="block text-xs font-semibold text-muted mt-0.5">{best.lisan ? `Ketepatan terbaik ${best.lisan}%` : 'Bergantian dengan syekh, pakai suaramu'}</span>
+              </span>
+            </Link>
           </div>
         </>
       )}

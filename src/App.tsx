@@ -13,6 +13,12 @@ import Sholat from './pages/Sholat';
 import Kiblat from './pages/Kiblat';
 import Profil from './pages/Profil';
 import Soon from './pages/Soon';
+import HafalTerpandu from './pages/HafalTerpandu';
+import Lisan from './pages/Lisan';
+import Dzikir from './pages/Dzikir';
+import Tasbih from './pages/Tasbih';
+import Ramadhan from './pages/Ramadhan';
+import InstallPrompt from './components/InstallPrompt';
 import { useStore } from './lib/store';
 
 export default function App() {
@@ -37,10 +43,15 @@ export default function App() {
           <Route path="/sholat" element={<Sholat />} />
           <Route path="/kiblat" element={<Kiblat />} />
           <Route path="/profil" element={<Profil />} />
-          <Route path="/dzikir" element={<Soon title="Dzikir Pagi & Petang" />} />
+          <Route path="/hafal/:surah" element={<HafalTerpandu />} />
+          <Route path="/main/lisan" element={<Lisan />} />
+          <Route path="/dzikir" element={<Dzikir />} />
+          <Route path="/tasbih" element={<Tasbih />} />
+          <Route path="/ramadhan" element={<Ramadhan />} />
           <Route path="*" element={<Soon title="Halaman tidak ditemukan" notFound />} />
         </Route>
       </Routes>
+      <InstallPrompt />
     </HashRouter>
   );
 }

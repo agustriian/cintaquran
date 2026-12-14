@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import Icon from '../components/Icon';
 import { ErrorBox, Page, PageHeader, Skeleton } from '../components/ui';
 import { useSurahList } from '../lib/hooks';
@@ -13,6 +13,8 @@ export default function Setor() {
   const target = useStore((s) => s.profile.dailyTarget);
   const setorTarget = useStore((s) => s.setorTarget);
   const nav = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const mode = params.get('mode') === 'hafal' ? 'hafal' : 'setor';
   const [surah, setSurah] = useState<number>(setorTarget?.surah ?? 78);
   const [q, setQ] = useState('');
   const [showAll, setShowAll] = useState(false);
@@ -44,7 +46,15 @@ export default function Setor() {
 
   return (
     <Page>
-      <PageHeader title="Setor Hafalan" kicker="Uji hafalan dengan suara" />
+      <PageHeader title={mode === 'hafal' ? 'Hafalkan Ayat Baru' : 'Setor Hafalan'} kicker={mode === 'hafal' ? 'Dengar → Ikuti → Tutup → Sambung' : 'Uji hafalan dengan suara'} />
+      <div role="tablist" aria-label="Mode" className="grid grid-cols-2 gap-1.5 p-1.5 mb-4 rounded-2xl bg-card border border-line max-w-md">
+        <button role="tab" aria-selected={mode === 'hafal'} onClick={() => setParams({ mode: 'hafal' }, { replace: true })} className={'min-h-[42px] rounded-xl text-sm font-extrabold ' + (mode === 'hafal' ? 'bg-coral-soft' : 'text-muted')}>
+          Hafalkan (terpandu)
+        </button>
+        <button role="tab" aria-selected={mode === 'setor'} onClick={() => setParams({}, { replace: true })} className={'min-h-[42px] rounded-xl text-sm font-extrabold ' + (mode === 'setor' ? 'bg-coral-soft' : 'text-muted')}>
+          Setor (uji suara)
+        </button>
+      </div>
 
       {!speechSupported() && (
         <div className="rounded-3xl bg-sun-soft p-4 mb-4 text-sm font-semibold leading-relaxed">
@@ -58,7 +68,7 @@ export default function Setor() {
       {data && info && (
         <div className="grid md:grid-cols-[1fr_1.1fr] gap-5">
           <section className="card p-5 h-fit md:sticky md:top-5">
-            <p className="kicker text-coral">Yang akan disetor</p>
+            <p className="kicker text-coral">{mode === 'hafal' ? 'Yang akan dihafalkan' : 'Yang akan disetor'}</p>
             <div className="flex items-center justify-between gap-3 mt-1">
               <p className="font-display text-2xl font-bold">{info.namaLatin}</p>
               <span lang="ar" dir="rtl" className="font-arabic text-2xl text-teal">
@@ -81,11 +91,15 @@ export default function Setor() {
                 Satu surat
               </button>
             </div>
-            <button className="btn-coral w-full min-h-[52px] text-base mt-5" onClick={() => nav(`/setor/${surah}?from=${Math.min(from, to)}&to=${Math.max(from, to)}`)}>
-              <Icon name="mic" size={26} />
-              Mulai setor
+            <button className="btn-coral w-full min-h-[52px] text-base mt-5" onClick={() => nav(`/${mode === 'hafal' ? 'hafal' : 'setor'}/${surah}?from=${Math.min(from, to)}&to=${Math.max(from, to)}`)}>
+              <Icon name={mode === 'hafal' ? 'layers' : 'mic'} size={26} />
+              {mode === 'hafal' ? 'Mulai menghafal' : 'Mulai setor'}
             </button>
-            <p className="text-xs text-muted mt-3 leading-relaxed">Ayat akan disembunyikan. Baca dari hafalan, lalu kata yang benar akan muncul satu per satu.</p>
+            <p className="text-xs text-muted mt-3 leading-relaxed">
+              {mode === 'hafal'
+                ? 'Tiap ayat: dengarkan qori, ikuti bacaannya, lalu ayat ditutup dan kamu membaca dari hafalan, kemudian disambung dengan ayat sebelumnya.'
+                : 'Ayat akan disembunyikan. Baca dari hafalan, lalu kata yang benar akan muncul satu per satu.'}
+            </p>
           </section>
 
           <section>

@@ -33,6 +33,22 @@ export interface State {
   sholat: Record<string, Record<string, boolean>>;
   bestScore: Record<string, number>;
   setorTarget: { surah: number; from: number; to: number; name: string } | null;
+  dzikir: Record<string, Record<string, number[]>>; // tanggal -> jenis -> indeks yang selesai
+  tasbihTotal: number;
+  ramadhan: Record<string, RamadhanYear>; // tahun hijriah -> data
+  installDismissed?: number;
+}
+
+export interface RamadhanDay {
+  puasa?: boolean;
+  tarawih?: boolean;
+  sedekah?: boolean;
+  tilawah?: number; // juz dibaca hari itu
+}
+export interface RamadhanYear {
+  shift: number; // geser awal Ramadhan (hasil sidang isbat), hari
+  days: Record<number, RamadhanDay>;
+  juzDone: number[];
 }
 
 const KEY = 'cintaquran_v2';
@@ -59,6 +75,9 @@ const DEFAULT: State = {
   sholat: {},
   bestScore: {},
   setorTarget: null,
+  dzikir: {},
+  tasbihTotal: 0,
+  ramadhan: {},
 };
 
 function load(): State {
@@ -175,4 +194,30 @@ export function needReview(s: State) {
     .filter(([, h]) => (h.status === 'hafal' || h.status === 'lancar') && (daysSince(h.lastReview) >= 7 || h.mistakes >= 3))
     .map(([k, h]) => ({ surah: Number(k), ...h }))
     .sort((a, b) => daysSince(b.lastReview) - daysSince(a.lastReview));
+}
+
+// ---------- Ekspor / impor data ----------
+export function exportData() {
+  const blob = new Blob([JSON.stringify({ app: 'CintaQuran', version: 2, exportedAt: new Date().toISOString(), data: state }, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `cintaquran-backup-${dayKey()}.json`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+export async function importData(file: File): Promise<string> {
+  const text = await file.text();
+  let j: { app?: string; data?: Partial<State> };
+  try {
+    j = JSON.parse(text);
+  } catch {
+    throw new Error('File bukan cadangan CintaQuran yang valid.');
+  }
+  const d = j?.data;
+  if (j?.app !== 'CintaQuran' || !d || typeof d !== 'object' || !d.profile) throw new Error('File bukan cadangan CintaQuran yang valid.');
+  setState(() => ({ ...DEFAULT, ...d, profile: { ...DEFAULT.profile, ...d.profile } } as State));
+  return `Berhasil dipulihkan: ${d.xp ?? 0} XP, ${Object.keys(d.hafalan ?? {}).length} surat di Hafalanku.`;
 }
