@@ -1,0 +1,241 @@
+import { Link } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import Icon from '../components/Icon';
+import { LogoMark } from '../components/Layout';
+import { Page } from '../components/ui';
+import { dayKey, daysSince, needReview, streakOf, useStore, setState } from '../lib/store';
+import { fmtTime, hijriToday, nextPrayer } from '../lib/prayer';
+import { useNow, useSurahList } from '../lib/hooks';
+import { fetchSurah } from '../lib/quran';
+
+const DAILY_REFS: [number, number][] = [
+  [94, 6], [13, 28], [3, 139], [29, 69], [94, 5], [65, 3], [39, 53], [2, 286], [20, 114], [2, 152], [93, 5], [8, 46],
+];
+
+function useAyatHariIni() {
+  const [d, setD] = useState<{ ar: string; id: string; ref: string; surah: number } | null>(null);
+  useEffect(() => {
+    const start = new Date(new Date().getFullYear(), 0, 0).getTime();
+    const doy = Math.floor((Date.now() - start) / 86400000);
+    const [s, a] = DAILY_REFS[doy % DAILY_REFS.length];
+    fetchSurah(s)
+      .then((x) => {
+        const ay = x.ayat.find((y) => y.nomorAyat === a);
+        if (ay) setD({ ar: ay.teksArab, id: ay.teksIndonesia, ref: `QS. ${x.namaLatin}: ${a}`, surah: s });
+      })
+      .catch(() => {});
+  }, []);
+  return d;
+}
+
+function ContCard({ to, icon, tint, kicker, title, sub, pct }: { to: string; icon: string; tint: string; kicker: string; title: string; sub: string; pct: number }) {
+  return (
+    <Link to={to} className="card shrink-0 w-[220px] md:w-auto p-3.5 flex flex-col gap-2.5 snap-start">
+      <span className="flex items-center gap-2.5">
+        <span className={'w-10 h-10 rounded-xl flex items-center justify-center ' + tint}>
+          <Icon name={icon} size={28} />
+        </span>
+        <span className="kicker text-muted">{kicker}</span>
+      </span>
+      <span>
+        <span className="block font-display text-lg font-bold truncate">{title}</span>
+        <span className="block text-xs font-semibold text-muted truncate">{sub}</span>
+      </span>
+      <span className="block h-1.5 rounded-full bg-bg">
+        <span className="block h-full rounded-full bg-coral" style={{ width: `${Math.max(4, Math.min(100, pct))}%` }} />
+      </span>
+    </Link>
+  );
+}
+
+function Tile({ to, icon, tint, label, sub }: { to: string; icon: string; tint: string; label: string; sub: string }) {
+  return (
+    <Link to={to} className="card rounded-[20px] p-3 flex items-center gap-2.5 hover:-translate-y-0.5 transition">
+      <span className={'w-11 h-11 shrink-0 rounded-[14px] flex items-center justify-center ' + tint}>
+        <Icon name={icon} size={30} />
+      </span>
+      <span className="min-w-0">
+        <span className="block text-sm font-extrabold leading-tight">{label}</span>
+        <span className="block text-xs font-semibold text-muted truncate">{sub}</span>
+      </span>
+    </Link>
+  );
+}
+
+export default function Home() {
+  const s = useStore((x) => x);
+  const now = useNow(30000);
+  const { data: surahs } = useSurahList();
+  const ayat = useAyatHariIni();
+  const p = s.profile;
+  const np = nextPrayer(p.lat, p.lng, now);
+  const mins = Math.max(0, Math.round((np.time.getTime() - now.getTime()) / 60000));
+  const left = mins >= 60 ? `${Math.floor(mins / 60)} jam ${mins % 60} menit` : `${mins} menit`;
+  const prev = [...np.today].reverse().find((x) => x.time <= now);
+  const dk = dayKey(now);
+  const prevDone = prev ? s.sholat[dk]?.[prev.key] : false;
+
+  const today = s.days[dk] ?? { ayat: 0, xp: 0 };
+  const target = p.dailyTarget;
+  const streak = streakOf(s);
+  const review = needReview(s);
+  const hafalCount = Object.values(s.hafalan).filter((h) => h.status === 'hafal' || h.status === 'lancar').length;
+  const st = s.setorTarget;
+  const sName = (n: number) => surahs?.find((x) => x.nomor === n)?.namaLatin ?? `Surat ${n}`;
+  const lastCount = s.lastRead ? surahs?.find((x) => x.nomor === s.lastRead!.surah)?.jumlahAyat : undefined;
+  const dateStr = now.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+
+  const markPrev = () =>
+    prev &&
+    setState((x) => ({ ...x, sholat: { ...x.sholat, [dk]: { ...(x.sholat[dk] || {}), [prev.key]: true } } }));
+
+  return (
+    <div>
+      <header className="relative bg-teal-deep dark:bg-teal-deep text-white px-4 md:px-8 pt-4 pb-24 rounded-b-[36px] overflow-hidden">
+        <svg aria-hidden width="260" height="260" viewBox="0 0 260 260" className="absolute -right-24 -top-16 opacity-10">
+          <path d="M130 10a120 120 0 1 0 0 240 95 95 0 1 1 0-240z" fill="#fff" />
+        </svg>
+        <div className="relative max-w-3xl mx-auto">
+          <div className="flex items-center justify-between md:hidden">
+            <span className="flex items-center gap-2">
+              <LogoMark />
+              <span className="font-display text-lg font-bold">CintaQuran</span>
+            </span>
+            <Link to="/profil" aria-label="Profil & pengaturan" className="w-11 h-11 rounded-2xl border border-white/20 bg-white/10 flex items-center justify-center">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+                <circle cx="12" cy="12" r="3" />
+                <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+              </svg>
+            </Link>
+          </div>
+          <p className="mt-5 md:mt-3 text-[13px] font-semibold text-white/70">
+            {dateStr} · {hijriToday(now)}
+          </p>
+          <h1 className="font-display text-[26px] md:text-3xl font-bold leading-tight mt-0.5 mb-4">Assalamu'alaikum{p.name ? `, ${p.name}` : ''}</h1>
+          <Link to="/sholat" aria-label="Jadwal sholat hari ini" className="grid grid-cols-5 gap-1 p-1 rounded-[20px] bg-white/10 border border-white/15">
+            {np.today.map((x) => {
+              const on = x.key === np.key;
+              return (
+                <span key={x.key} className={'flex flex-col items-center gap-0.5 py-2.5 rounded-2xl ' + (on ? 'bg-coral' : '')}>
+                  <span className={'text-[11px] font-bold ' + (on ? 'text-white' : 'text-white/60')}>{x.name}</span>
+                  <span className="font-display text-[17px] font-bold">{fmtTime(x.time, p.tz)}</span>
+                </span>
+              );
+            })}
+          </Link>
+          <p className="mt-2.5 text-[13px] font-bold">
+            {np.name} dalam <span className="text-[#FFB49E]">{left}</span> · {p.city}
+            {prev && !prevDone && (
+              <>
+                {' · '}
+                <button onClick={markPrev} className="underline underline-offset-2">
+                  Tandai sholat {prev.name}
+                </button>
+              </>
+            )}
+            {prev && prevDone && <span className="text-white/70"> · {prev.name} sudah ditandai</span>}
+          </p>
+        </div>
+      </header>
+
+      <Page>
+        <div className="-mt-16 relative flex flex-col gap-6">
+          <section className="card p-4.5 p-[18px]">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="kicker text-coral">Target hafalan hari ini</p>
+                <p className="font-display text-xl font-bold mt-1 leading-tight">{st ? `${st.name} ayat ${st.from}–${st.to}` : `${target} ayat baru`}</p>
+              </div>
+              <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-sun-soft text-coral-ink text-[13px] font-extrabold shrink-0">
+                <Icon name="flame" size={18} />
+                {streak} hari
+              </span>
+            </div>
+            <div role="img" aria-label={`${today.ayat} dari ${target} ayat`} className="flex gap-1.5 mt-3.5 mb-1.5">
+              {Array.from({ length: target }, (_, i) => (
+                <span key={i} className={'flex-1 h-2.5 rounded-md ' + (i < today.ayat ? 'bg-teal' : 'bg-line')} />
+              ))}
+            </div>
+            <p className="text-xs font-bold text-muted mb-3.5">
+              {Math.min(today.ayat, target)} dari {target} ayat · +{today.xp} XP hari ini
+            </p>
+            <Link to={st ? `/setor/${st.surah}?from=${st.from}&to=${st.to}` : '/setor'} className="btn-coral w-full min-h-[50px] text-[15px]">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" aria-hidden>
+                <rect x="9" y="3" width="6" height="11" rx="3" />
+                <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+              </svg>
+              Setor hafalan sekarang
+            </Link>
+          </section>
+
+          <section aria-labelledby="lanjut-h">
+            <h2 id="lanjut-h" className="font-display text-lg font-bold mb-2.5">
+              Lanjutkan
+            </h2>
+            <div className="flex md:grid md:grid-cols-3 gap-3 -mr-4 md:mr-0 pr-4 md:pr-0 overflow-x-auto scrollbar-none snap-x pb-2">
+              {s.lastRead ? (
+                <ContCard to={`/quran/${s.lastRead.surah}?ayat=${s.lastRead.ayah}`} icon="quran" tint="bg-teal-soft" kicker="Baca" title={s.lastRead.name} sub={`Ayat ${s.lastRead.ayah}${lastCount ? ` dari ${lastCount}` : ''}`} pct={lastCount ? (s.lastRead.ayah / lastCount) * 100 : 10} />
+              ) : (
+                <ContCard to="/quran/1" icon="quran" tint="bg-teal-soft" kicker="Baca" title="Al-Fatihah" sub="Mulai membaca" pct={0} />
+              )}
+              {review[0] ? (
+                <ContCard to={`/setor/${review[0].surah}`} icon="repeat" tint="bg-sky-soft" kicker="Murojaah" title={sName(review[0].surah)} sub={daysSince(review[0].lastReview) === Infinity ? 'Belum pernah diulang' : `Terakhir diulang ${daysSince(review[0].lastReview)} hari lalu`} pct={60} />
+              ) : (
+                <ContCard to="/hafalanku" icon="repeat" tint="bg-sky-soft" kicker="Murojaah" title="Hafalanku" sub={`${hafalCount} surat sudah hafal`} pct={(hafalCount / 37) * 100} />
+              )}
+              <ContCard to="/main" icon="game" tint="bg-lilac-soft" kicker="Main" title="Sambung Ayat" sub={s.bestScore.sambung_ayat ? `Skor terbaik ${s.bestScore.sambung_ayat}` : 'Uji hafalan sambil main'} pct={s.bestScore.sambung_ayat ?? 0} />
+            </div>
+          </section>
+
+          <section aria-labelledby="jelajah-h">
+            <h2 id="jelajah-h" className="font-display text-lg font-bold mb-2.5">
+              Jelajahi
+            </h2>
+            <div className="grid grid-cols-2 md:grid-cols-3 gap-2.5">
+              <Tile to="/quran" icon="quran" tint="bg-teal-soft" label="Al-Qur'an" sub="114 surat" />
+              <Tile to="/hafalanku" icon="trophy" tint="bg-sun-soft" label="Hafalanku" sub={`${hafalCount} surat hafal`} />
+              <Tile to="/main" icon="game" tint="bg-lilac-soft" label="Main" sub="6 permainan" />
+              <Tile to="/sholat" icon="mosque" tint="bg-teal-soft" label="Jadwal Sholat" sub={p.city} />
+              <Tile to="/kiblat" icon="compass" tint="bg-sky-soft" label="Kiblat" sub="Arah kiblat" />
+              <Tile to="/dzikir" icon="tasbih" tint="bg-coral-soft" label="Dzikir" sub="Segera hadir" />
+            </div>
+          </section>
+
+          <section className="relative w-full md:max-w-xl md:mx-auto bg-teal-deep text-white rounded-t-[160px] rounded-b-[26px] px-6 pt-11 pb-5 text-center overflow-hidden">
+            <svg aria-hidden width="300" height="150" viewBox="0 0 300 150" className="absolute left-1/2 top-3 -translate-x-1/2 opacity-15">
+              <path d="M10 150V90C10 40 80 10 150 10s140 30 140 80v60" fill="none" stroke="#fff" strokeWidth="2" />
+              <path d="M30 150V95c0-40 60-65 120-65s120 25 120 65v55" fill="none" stroke="#fff" strokeWidth="1.5" />
+            </svg>
+            <p className="relative kicker text-[#FFB49E]">Ayat hari ini</p>
+            {ayat ? (
+              <>
+                <p lang="ar" dir="rtl" className="relative font-arabic text-[30px] md:text-[34px] leading-[1.9] mt-2 mb-1">
+                  {ayat.ar}
+                </p>
+                <p className="relative text-[15px] font-semibold leading-relaxed text-white/90">“{ayat.id}”</p>
+                <p className="relative text-xs font-bold text-white/60 mt-1.5 mb-3.5">{ayat.ref}</p>
+                <div className="relative flex gap-2 justify-center">
+                  <Link to={`/quran/${ayat.surah}`} className="btn bg-white/10 border border-white/25 text-white">
+                    Buka surat
+                  </Link>
+                  <button
+                    className="btn bg-white text-teal-deep"
+                    onClick={() => {
+                      const text = `${ayat.ar}\n\n“${ayat.id}” (${ayat.ref})\n\n— dibagikan dari CintaQuran`;
+                      if (navigator.share) navigator.share({ text }).catch(() => {});
+                      else navigator.clipboard?.writeText(text);
+                    }}
+                  >
+                    Bagikan
+                  </button>
+                </div>
+              </>
+            ) : (
+              <div className="relative h-32 flex items-center justify-center text-sm text-white/60">Memuat ayat…</div>
+            )}
+          </section>
+        </div>
+      </Page>
+    </div>
+  );
+}

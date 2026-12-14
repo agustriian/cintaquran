@@ -1,3 +1,86 @@
+@import '@fontsource/plus-jakarta-sans/400.css';
+@import '@fontsource/plus-jakarta-sans/600.css';
+@import '@fontsource/plus-jakarta-sans/700.css';
+@import '@fontsource/plus-jakarta-sans/800.css';
+@import '@fontsource/outfit/600.css';
+@import '@fontsource/outfit/700.css';
+@import '@fontsource/amiri/arabic-400.css';
+@import '@fontsource/amiri/arabic-700.css';
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+:root {
+  --bg: 243 246 244;
+  --card: 255 255 255;
+  --ink: 15 46 47;
+  --muted: 90 107 104;
+  --line: 225 232 228;
+  --teal: 15 82 87;
+  --teal-deep: 10 61 65;
+  --teal-soft: 215 239 234;
+  --coral: 255 122 89;
+  --coral-soft: 255 230 217;
+  --coral-ink: 122 58 34;
+  --sun: 247 197 72;
+  --sun-soft: 255 243 207;
+  --sky: 91 192 235;
+  --sky-soft: 220 239 250;
+  --lilac: 155 140 255;
+  --lilac-soft: 233 229 255;
+  --rose-soft: 255 224 230;
+  --danger: 180 35 24;
+  --danger-soft: 255 225 220;
+  --icon-ink: 15 59 62;
+  color-scheme: light;
+}
+
+.dark {
+  --bg: 12 25 27;
+  --card: 21 38 40;
+  --ink: 230 240 238;
+  --muted: 150 172 168;
+  --line: 38 60 62;
+  --teal: 64 170 160;
+  --teal-deep: 15 82 87;
+  --teal-soft: 24 60 60;
+  --coral: 255 133 102;
+  --coral-soft: 66 40 34;
+  --coral-ink: 255 190 170;
+  --sun-soft: 60 52 28;
+  --sky-soft: 24 50 64;
+  --lilac-soft: 42 38 72;
+  --rose-soft: 64 34 42;
+  --danger: 255 120 105;
+  --danger-soft: 70 30 28;
+  --icon-ink: 15 40 42;
+  color-scheme: dark;
+}
+
+html, body, #root { min-height: 100%; }
+body {
+  @apply bg-bg text-ink font-sans antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.cq-ic { stroke: rgb(var(--icon-ink)); }
+
+.font-arabic { font-feature-settings: 'calt', 'liga'; }
+
+.scrollbar-none::-webkit-scrollbar { display: none; }
+.scrollbar-none { scrollbar-width: none; }
+
+@layer components {
+  .card { @apply bg-card rounded-3xl border border-line shadow-card; }
+  .btn { @apply inline-flex items-center justify-center gap-2 min-h-[44px] px-4 rounded-2xl font-bold text-sm transition active:scale-[0.97] disabled:opacity-50 disabled:pointer-events-none; }
+  .btn-coral { @apply btn bg-coral text-white shadow-coral; }
+  .btn-teal { @apply btn bg-teal text-white; }
+  .btn-ghost { @apply btn bg-card text-ink border border-line; }
+  .chip { @apply inline-flex items-center min-h-[36px] px-3.5 rounded-full text-xs font-bold border transition; }
+  .kicker { @apply text-xs font-extrabold tracking-wider uppercase; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
