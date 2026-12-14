@@ -66,6 +66,15 @@ export function ayahAudio(surah: number, ayat: Ayat, qoriId: string): string {
   return ayat.audio[qoriId] ?? ayat.audio['05'] ?? Object.values(ayat.audio)[0] ?? '';
 }
 
+/** URL audio untuk (surat, ayat) — mengambil data surat dari equran.id bila qori dari equran. */
+export async function ayahAudioAsync(surah: number, ayah: number, qoriId: string): Promise<string> {
+  const q = QORI.find((x) => x.id === qoriId);
+  if (q?.folder) return `https://everyayah.com/data/${q.folder}/${String(surah).padStart(3, '0')}${String(ayah).padStart(3, '0')}.mp3`;
+  const d = await fetchSurah(surah);
+  const a = d.ayat.find((x) => x.nomorAyat === ayah);
+  return a ? ayahAudio(surah, a, qoriId) : '';
+}
+
 export const qoriName = (id: string) => QORI.find((q) => q.id === id)?.name ?? QORI[0].name;
 
 // ---------- Tafsir (Kemenag, dari equran.id) ----------

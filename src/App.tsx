@@ -18,6 +18,7 @@ import Lisan from './pages/Lisan';
 import Dzikir from './pages/Dzikir';
 import Tasbih from './pages/Tasbih';
 import Ramadhan from './pages/Ramadhan';
+import Mushaf, { MushafGo } from './pages/Mushaf';
 import InstallPrompt from './components/InstallPrompt';
 import { useStore } from './lib/store';
 
@@ -35,6 +36,8 @@ export default function App() {
           <Route path="/" element={<Home />} />
           <Route path="/quran" element={<QuranList />} />
           <Route path="/quran/:surah" element={<QuranRead />} />
+          <Route path="/mushaf/surah/:surah" element={<MushafGo />} />
+          <Route path="/mushaf/:page" element={<Mushaf />} />
           <Route path="/setor" element={<Setor />} />
           <Route path="/setor/:surah" element={<SetorRun />} />
           <Route path="/hafalanku" element={<Hafalanku />} />

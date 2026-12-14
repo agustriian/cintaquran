@@ -24,10 +24,11 @@ export interface State {
     showTrans: boolean;
     arabicSize: number;
     dark: boolean;
+    readMode: 'mushaf' | 'ayat';
   };
   xp: number;
   days: Record<string, { ayat: number; xp: number; udzur?: boolean }>;
-  lastRead: { surah: number; ayah: number; name: string } | null;
+  lastRead: { surah: number; ayah: number; name: string; page?: number } | null;
   bookmarks: { surah: number; ayah: number; name: string }[];
   hafalan: Record<number, HafalItem>;
   sholat: Record<string, Record<string, boolean>>;
@@ -41,14 +42,26 @@ export interface State {
 
 export interface RamadhanDay {
   puasa?: boolean;
+  udzur?: 'haid' | 'sakit' | 'safar' | 'lainnya';
+  qadhaDone?: boolean;
+  sahur?: boolean;
   tarawih?: boolean;
+  witir?: boolean;
+  tahajud?: boolean;
+  dhuha?: boolean;
   sedekah?: boolean;
-  tilawah?: number; // juz dibaca hari itu
+  kajian?: boolean;
+  lisan?: boolean;
+  doaBuka?: boolean;
+  iktikaf?: boolean;
+  pages?: number; // halaman tilawah hari itu
+  tilawah?: number; // (versi lama: juz)
 }
 export interface RamadhanYear {
   shift: number; // geser awal Ramadhan (hasil sidang isbat), hari
   days: Record<number, RamadhanDay>;
   juzDone: number[];
+  zakat?: { jiwa: number; nominal: number; paid: boolean };
 }
 
 const KEY = 'cintaquran_v2';
@@ -66,6 +79,7 @@ const DEFAULT: State = {
     showTrans: true,
     arabicSize: 30,
     dark: false,
+    readMode: 'mushaf',
   },
   xp: 0,
   days: {},

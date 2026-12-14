@@ -42,7 +42,7 @@ const SIDE = [
 
 export default function Layout() {
   const loc = useLocation();
-  const hideBottom = loc.pathname.startsWith('/main/play') || /^\/quran\/\d+/.test(loc.pathname) || loc.pathname.startsWith('/setor/') || loc.pathname.startsWith('/hafal/') || loc.pathname.startsWith('/main/lisan');
+  const hideBottom = loc.pathname.startsWith('/main/play') || /^\/quran\/\d+/.test(loc.pathname) || loc.pathname.startsWith('/setor/') || loc.pathname.startsWith('/hafal/') || loc.pathname.startsWith('/main/lisan') || loc.pathname.startsWith('/mushaf');
   const state = useStore((s) => s);
   const streak = streakOf(state);
   const today = state.days[dayKey()]?.ayat ?? 0;

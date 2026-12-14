@@ -133,6 +133,9 @@ export default function QuranRead() {
               <h1 className="font-display text-xl md:text-2xl font-bold truncate">{data?.namaLatin ?? 'Memuat…'}</h1>
               {data && <p className="text-xs font-bold text-muted">Juz {juzOf(surah, Number(params.get('ayat')) || 1)} · {data.jumlahAyat} ayat</p>}
             </div>
+            <Link to={`/mushaf/surah/${surah}?ayat=${topVisible.current}`} onClick={() => setProfile({ readMode: 'mushaf' })} className="h-11 px-3 rounded-2xl bg-card border border-line shadow-card flex items-center text-xs font-extrabold">
+              Mushaf
+            </Link>
             <button aria-label="Pengaturan bacaan" onClick={() => setSheet(true)} className="w-11 h-11 rounded-2xl bg-card border border-line shadow-card flex items-center justify-center">
               <Icon name="eye" size={26} />
             </button>
@@ -177,6 +180,14 @@ export default function QuranRead() {
                 </div>
               </section>
 
+              <button onClick={() => setSheet(true)} className="w-full mt-4 min-h-[52px] px-4 rounded-2xl bg-card border border-line flex items-center gap-3 text-left">
+                <Icon name="mic" size={26} />
+                <span className="flex-1 min-w-0">
+                  <span className="block text-[11px] font-bold text-muted">Qori / syekh murottal</span>
+                  <span className="block text-sm font-extrabold truncate">{qoriName(profile.qori)}</span>
+                </span>
+                <span className="text-xs font-extrabold text-teal">Ganti ▾</span>
+              </button>
               <div className="flex flex-wrap gap-2 my-4">
                 <Toggle on={profile.showTrans} onChange={(v) => setProfile({ showTrans: v })} label="Terjemahan" />
                 <Toggle on={profile.showLatin} onChange={(v) => setProfile({ showLatin: v })} label="Latin" />

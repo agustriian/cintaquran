@@ -182,9 +182,9 @@ export default function Home() {
             </h2>
             <div className="flex md:grid md:grid-cols-3 gap-3 -mr-4 md:mr-0 pr-4 md:pr-0 overflow-x-auto scrollbar-none snap-x pb-2">
               {s.lastRead ? (
-                <ContCard to={`/quran/${s.lastRead.surah}?ayat=${s.lastRead.ayah}`} icon="quran" tint="bg-teal-soft" kicker="Baca" title={s.lastRead.name} sub={`Ayat ${s.lastRead.ayah}${lastCount ? ` dari ${lastCount}` : ''}`} pct={lastCount ? (s.lastRead.ayah / lastCount) * 100 : 10} />
+                <ContCard to={p.readMode === 'mushaf' && s.lastRead.page ? `/mushaf/${s.lastRead.page}` : `/quran/${s.lastRead.surah}?ayat=${s.lastRead.ayah}`} icon="quran" tint="bg-teal-soft" kicker="Baca" title={s.lastRead.name} sub={p.readMode === 'mushaf' && s.lastRead.page ? `Halaman ${s.lastRead.page} dari 604` : `Ayat ${s.lastRead.ayah}${lastCount ? ` dari ${lastCount}` : ''}`} pct={lastCount ? (s.lastRead.ayah / lastCount) * 100 : 10} />
               ) : (
-                <ContCard to="/quran/1" icon="quran" tint="bg-teal-soft" kicker="Baca" title="Al-Fatihah" sub="Mulai membaca" pct={0} />
+                <ContCard to={p.readMode === 'mushaf' ? '/mushaf/1' : '/quran/1'} icon="quran" tint="bg-teal-soft" kicker="Baca" title="Al-Fatihah" sub="Mulai membaca" pct={0} />
               )}
               {review[0] ? (
                 <ContCard to={`/setor/${review[0].surah}`} icon="repeat" tint="bg-sky-soft" kicker="Murojaah" title={sName(review[0].surah)} sub={daysSince(review[0].lastReview) === Infinity ? 'Belum pernah diulang' : `Terakhir diulang ${daysSince(review[0].lastReview)} hari lalu`} pct={60} />
