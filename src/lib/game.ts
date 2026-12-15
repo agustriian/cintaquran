@@ -7,6 +7,7 @@ export const GAME_TYPES = [
   { id: 'tebak_surat', name: 'Tebak Nama Surat', icon: 'question', tint: 'bg-teal-soft', desc: 'Ayat ini dari surat apa?' },
   { id: 'tebak_ayat', name: 'Tebak Nomor Ayat', icon: 'hash', tint: 'bg-rose-soft', desc: 'Ini ayat ke berapa?' },
   { id: 'tebak_juz', name: 'Tebak Juz', icon: 'book2', tint: 'bg-coral-soft', desc: 'Ayat ini di juz berapa?' },
+  { id: 'tebak_arti', name: 'Tebak Arti Surat', icon: 'star', tint: 'bg-sun-soft', desc: 'Apa arti nama surat ini?' },
 ] as const;
 
 
@@ -29,6 +30,8 @@ export interface Question {
   answer: string | number;
   puzzle?: string[];
   partial?: boolean;
+  ask?: string; // pertanyaan khusus (tebak arti)
+  latin?: string; // nama latin di bawah teks soal
 }
 
 export const QUESTION_COUNT = 10;
@@ -72,8 +75,33 @@ async function surahPool(scope: Scope, list: Surah[]): Promise<number[]> {
   return [...chosen];
 }
 
+/** Tebak Arti Surat: soal dari nama surat, tidak perlu mengunduh isi surat. */
+function buildArti(list: Surah[], pool: number[]): Question[] {
+  const byNo = new Map(list.map((s) => [s.nomor, s]));
+  let nums = shuffle(pool.filter((n) => byNo.has(n)));
+  // kurang dari 10 surat (mis. satu surat saja)? tambah surat lain secara acak
+  if (nums.length < QUESTION_COUNT) nums = [...nums, ...shuffle(list.map((s) => s.nomor).filter((n) => !nums.includes(n)))];
+  const artis = [...new Set(list.map((s) => s.arti))];
+  return nums.slice(0, QUESTION_COUNT).map((n, i) => {
+    const s = byNo.get(n)!;
+    const base = { gameType: 'tebak_arti' as GameType, surahName: s.namaLatin, surahNumber: s.nomor, ayah: 1, juz: juzOf(s.nomor, 1) };
+    if (i % 2 === 0) {
+      // arah 1: nama surat → artinya
+      const wrong = shuffle(artis.filter((a) => a !== s.arti)).slice(0, 3);
+      return { ...base, text: s.nama, latin: `${s.nomor}. ${s.namaLatin}`, ask: 'Apa arti nama surat ini?', options: shuffle([s.arti, ...wrong]), answer: s.arti };
+    }
+    // arah 2: arti → nama surat
+    const wrong = shuffle(list.filter((o) => o.arti !== s.arti).map((o) => o.namaLatin)).slice(0, 3);
+    return { ...base, text: '', latin: `“${s.arti}”`, ask: 'Surat apa yang namanya berarti…', options: shuffle([s.namaLatin, ...wrong]), answer: s.namaLatin };
+  });
+}
+
 export async function buildQuestions(type: GameType, scope: Scope): Promise<Question[]> {
   const list = await fetchSurahList();
+  if (type === 'tebak_arti') {
+    const pool = scope.kind === 'random' ? list.map((s) => s.nomor) : await surahPool(scope, list);
+    return buildArti(list, pool);
+  }
   let nums = await surahPool(scope, list);
   if (nums.length > 8) nums = shuffle(nums).slice(0, 8); // batasi unduhan
   const details = await Promise.all(nums.map((n) => fetchSurah(n)));
@@ -162,6 +190,8 @@ export async function buildQuestions(type: GameType, scope: Scope): Promise<Ques
         }
         return { ...base, text: words.join(' '), options: [], answer: words.join(' '), puzzle: shuffle(words), partial };
       }
+      default:
+        throw new Error('Mode belum tersedia.');
     }
   });
 }

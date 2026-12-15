@@ -1,19 +1,17 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import Icon from '../components/Icon';
 import { Sheet } from '../components/ui';
-import { fetchPage, pageOf, TOTAL_PAGES, type PageAyah } from '../lib/mushaf';
-import { QORI, ayahAudioAsync, fetchSurah, fetchTafsir, qoriName, toArabicNumber } from '../lib/quran';
+import { ayahEnd, basmalahWords, fetchPage, pageOf, surahArabic, SURAH_LATIN as SURAH_NAMES, TIKRAR_BLOCKS, TOTAL_PAGES, type MushafPageData, type PageAyah } from '../lib/mushaf';
+import { QORI, ayahAudioAsync, fetchSurah, fetchTafsir, qoriName } from '../lib/quran';
 import { shareAyatCard } from '../lib/sharecard';
 import { setProfile, setState, useStore } from '../lib/store';
-import { useSurahList } from '../lib/hooks';
 
-function usePage(n: number | null) {
-  const [data, setData] = useState<PageAyah[] | null>(null);
+function usePage(n: number) {
+  const [data, setData] = useState<MushafPageData | null>(null);
   const [err, setErr] = useState(false);
   const [k, setK] = useState(0);
   useEffect(() => {
-    if (!n) return;
     let alive = true;
     setData(null);
     setErr(false);
@@ -39,6 +37,9 @@ function useWide() {
   return w;
 }
 
+let fontReady: Promise<unknown> | null = null;
+const loadFont = () => (fontReady ??= document.fonts ? document.fonts.load('20px "KFGQPC Hafs"').catch(() => null) : Promise.resolve());
+
 /** /mushaf/surah/:s?ayat= → buka halaman tempat ayat itu berada. */
 export function MushafGo() {
   const { surah } = useParams();
@@ -55,89 +56,252 @@ export function MushafGo() {
   return <div className="min-h-screen flex items-center justify-center text-sm text-muted">Membuka mushaf…</div>;
 }
 
-const key = (a: PageAyah) => `${a.surah}:${a.ayah}`;
+const LINE_H = 1.95; // tinggi baris (× ukuran huruf)
+const MIN_GAP = 0.16; // jarak minimal antarkata (em)
+const BASE_FS = 20; // ukuran ukur
+const MAX_FS = 34;
+const REF_EM = 19; // lebar baris penuh standar (em)
 
-function MushafPage({ page, sel, playing, hide, revealed, onTap }: { page: number; sel: string | null; playing: string | null; hide: boolean; revealed: Set<string>; onTap: (a: PageAyah) => void }) {
-  const { data, err, retry } = usePage(page);
-  const first = data?.[0];
-
-  // kelompokkan ayat: kepala surat memisahkan paragraf
-  const blocks = useMemo(() => {
-    if (!data) return [];
-    const out: { header?: PageAyah; ayahs: PageAyah[] }[] = [];
-    let cur: { header?: PageAyah; ayahs: PageAyah[] } = { ayahs: [] };
-    data.forEach((a) => {
-      if (a.ayah === 1) {
-        if (cur.ayahs.length || cur.header) out.push(cur);
-        cur = { header: a, ayahs: [] };
-      }
-      cur.ayahs.push(a);
+/** Bagi ayat di halaman jadi 4 blok (ala Tikrar), batas blok selalu di akhir ayat. */
+function tikrarGroups(d: MushafPageData): Map<string, number> | null {
+  const counts: [string, number][] = [];
+  d.lines.forEach((l) => {
+    if (l.type !== 'text') return;
+    l.segs.forEach((s) => {
+      const last = counts[counts.length - 1];
+      if (last && last[0] === s.key) last[1] += s.words.length;
+      else counts.push([s.key, s.words.length]);
     });
-    out.push(cur);
-    return out;
+  });
+  if (counts.length < 2) return null;
+  const total = counts.reduce((a, c) => a + c[1], 0);
+  const cum: number[] = [];
+  counts.reduce((a, c, i) => (cum[i] = a + c[1]), 0);
+  const cuts: number[] = [];
+  for (let b = 1; b < 4; b++) {
+    const target = (total * b) / 4;
+    let best = -1;
+    let dist = Infinity;
+    for (let i = 0; i < counts.length - 1; i++) {
+      if (cuts.length && i <= cuts[cuts.length - 1]) continue;
+      const dd = Math.abs(cum[i] - target);
+      if (dd < dist) {
+        dist = dd;
+        best = i;
+      }
+    }
+    if (best >= 0) cuts.push(best);
+  }
+  const m = new Map<string, number>();
+  let g = 0;
+  counts.forEach(([k], i) => {
+    m.set(k, g);
+    if (cuts.includes(i)) g++;
+  });
+  return m;
+}
+
+type Band = { top: number; left: number; width: number; height: number; g: number };
+
+function MushafPage({
+  page, sel, playing, hide, revealed, tikrar, onTap, onGroups,
+}: {
+  page: number; sel: string | null; playing: string | null; hide: boolean; revealed: Set<string>; tikrar: boolean;
+  onTap: (a: PageAyah) => void; onGroups?: (p: number, g: Map<string, number> | null) => void;
+}) {
+  const { data, err, retry } = usePage(page);
+  const box = useRef<HTMLDivElement>(null);
+  const linesRef = useRef<HTMLDivElement>(null);
+  const natural = useRef<{ w: number; n: number }[] | null>(null);
+  const [fs, setFs] = useState<number | null>(null);
+  const [width, setWidth] = useState(0);
+  const [bands, setBands] = useState<Band[]>([]);
+  const groups = useMemo(() => (data ? tikrarGroups(data) : null), [data]);
+  const first = data?.ayahs[0];
+
+  useEffect(() => {
+    if (data) onGroups?.(page, groups);
+  }, [data, groups, page, onGroups]);
+
+  // 1) ukur lebar alami tiap baris pada ukuran BASE_FS
+  useLayoutEffect(() => {
+    natural.current = null;
+    setFs(null);
+    if (!data) return;
+    let alive = true;
+    loadFont().then(() => {
+      if (!alive || !linesRef.current) return;
+      const rows = Array.from(linesRef.current.querySelectorAll<HTMLElement>('[data-line]'));
+      natural.current = rows.map((r) => {
+        if (r.dataset.line !== 'text') return { w: 0, n: 0 };
+        const kids = Array.from(r.children) as HTMLElement[];
+        return { w: kids.reduce((a, k) => a + k.getBoundingClientRect().width, 0) / BASE_FS, n: kids.length };
+      });
+      fit();
+    });
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data]);
 
+  // 2) ukuran huruf mengikuti lebar layar
+  const fit = useCallback(() => {
+    const nat = natural.current;
+    if (!nat || !box.current) return;
+    const W = box.current.clientWidth;
+    const gap = page <= 2 ? 0.28 : MIN_GAP;
+    const widest = Math.max(...nat.map((x) => x.w + Math.max(0, x.n - 1) * gap), 1);
+    // muat lebar layar; di laptop juga muat tinggi layar supaya satu halaman utuh terlihat
+    const byHeight = Math.max(18, (window.innerHeight - 250) / (15 * LINE_H));
+    // ukuran huruf seragam di semua halaman (seperti mushaf cetak); halaman yang barisnya lebih panjang sedikit diperkecil
+    let size = Math.min(MAX_FS, byHeight, (W * 0.985) / Math.max(widest, REF_EM));
+    if (page <= 2) size = Math.min(size, W / 17);
+    setFs(size);
+    setWidth(page <= 2 ? W : Math.min(W, Math.max(widest, REF_EM) * size));
+  }, [page]);
+
+  useEffect(() => {
+    if (!box.current) return;
+    const ro = new ResizeObserver(() => fit());
+    ro.observe(box.current);
+    window.addEventListener('resize', fit);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', fit);
+    };
+  }, [fit]);
+
+  // 3) blok warna Tikrar: ukur posisi kata lalu gambar pita di belakangnya
+  useLayoutEffect(() => {
+    if (!tikrar || !fs || !linesRef.current || !data) {
+      setBands([]);
+      return;
+    }
+    const root = linesRef.current.getBoundingClientRect();
+    const out: Band[] = [];
+    const rows = Array.from(linesRef.current.querySelectorAll<HTMLElement>('[data-line]'));
+    rows.forEach((r, li) => {
+      const rr = r.getBoundingClientRect();
+      if (r.dataset.line !== 'text') return;
+      const kids = Array.from(r.children) as HTMLElement[];
+      let start = 0;
+      for (let i = 1; i <= kids.length; i++) {
+        const gi = (k: HTMLElement) => Number(k.dataset.g ?? (groups ? 0 : -1));
+        if (i < kids.length && gi(kids[i]) === gi(kids[start])) continue;
+        const a = kids[start].getBoundingClientRect();
+        const b = kids[i - 1].getBoundingClientRect();
+        // tepi kanan (awal baris RTL) & kiri; perluas ke tengah celah
+        const right = start === 0 ? rr.right : (a.right + kids[start - 1].getBoundingClientRect().left) / 2;
+        const left = i === kids.length ? rr.left : (b.left + kids[i].getBoundingClientRect().right) / 2;
+        let g = gi(kids[start]);
+        if (!groups) g = TIKRAR_BLOCKS.findIndex(([x, y]) => li + 1 >= x && li + 1 <= y);
+        out.push({ top: rr.top - root.top + 1, height: rr.height - 2, left: left - root.left - 2, width: right - left + 4, g });
+        start = i;
+      }
+    });
+    setBands(out);
+  }, [tikrar, fs, width, data, groups]);
+
+  const measuring = fs === null;
+  const size = fs ?? BASE_FS;
+  const center = page <= 2;
+  const nat = natural.current;
+  const widest = nat ? Math.max(...nat.map((x) => x.w + Math.max(0, x.n - 1) * MIN_GAP)) : 0;
+
   return (
-    <article aria-label={`Halaman ${page}`} className="mushaf-paper relative flex-1 min-w-0 max-w-[640px] mx-auto w-full rounded-[18px] p-2.5 md:p-3">
-      <div className="mushaf-frame rounded-[12px] px-3.5 md:px-6 pt-3 pb-2 min-h-[calc(100vh-190px)] md:min-h-[760px] flex flex-col">
-        <div dir="rtl" className="flex items-center justify-between text-[13px] md:text-sm font-quran text-teal mb-1">
-          <span>{first?.surahName ?? ''}</span>
-          <span>الجزء {first ? toArabicNumber(first.juz) : ''}</span>
+    <article aria-label={`Halaman ${page}`} className="mushaf-paper relative flex-1 min-w-0 max-w-[600px] mx-auto w-full rounded-[18px] p-2 md:p-3">
+      <div className="mushaf-frame rounded-[12px] px-3 md:px-6 pt-2.5 pb-2 flex flex-col">
+        <div dir="ltr" className="flex items-center justify-between text-[12px] md:text-[13px] font-extrabold text-teal mb-1 px-1">
+          <span>Juz {data?.juz ?? '…'}</span>
+          <span className="text-muted">{page}</span>
+          <span className="truncate">{first ? `${first.surah}. ${first.surahLatin}` : ''}</span>
         </div>
 
-        {err && (
-          <div className="flex-1 flex flex-col items-center justify-center text-center gap-3 py-16">
-            <p className="text-sm font-bold">Halaman belum bisa dimuat.</p>
-            <p className="text-xs text-muted">Periksa internet. Halaman yang pernah dibuka tersimpan untuk offline.</p>
-            <button className="btn-teal" onClick={retry}>
-              Coba lagi
-            </button>
-          </div>
-        )}
-        {!data && !err && (
-          <div className="flex-1 flex flex-col gap-4 py-6">
-            {Array.from({ length: 12 }, (_, i) => (
-              <div key={i} className="h-5 rounded-full bg-line/70 animate-pulse" />
-            ))}
-          </div>
-        )}
-
-        {data && (
-          <div dir="rtl" lang="ar" className="flex-1 font-quran text-ink" style={{ fontSize: 'clamp(21px, 5.6vw, 29px)', lineHeight: 2.15 }}>
-            {blocks.map((b, bi) => (
-              <Fragment key={bi}>
-                {b.header && (
-                  <div className="my-2 select-none">
-                    <div className="surah-banner mx-auto flex items-center justify-center rounded-[10px] py-1.5">
-                      <span className="text-[0.95em] text-teal-deep dark:text-ink">{b.header.surahName}</span>
+        <div ref={box} className="w-full">
+          {err && (
+            <div className="flex flex-col items-center justify-center text-center gap-3 py-24">
+              <p className="text-sm font-bold">Halaman belum bisa dimuat.</p>
+              <p className="text-xs text-muted">Periksa internet. Halaman yang pernah dibuka tersimpan untuk offline.</p>
+              <button className="btn-teal" onClick={retry}>
+                Coba lagi
+              </button>
+            </div>
+          )}
+          {!data && !err && (
+            <div className="flex flex-col gap-[18px] py-4" aria-hidden>
+              {Array.from({ length: 15 }, (_, i) => (
+                <div key={i} className="h-[16px] rounded-full bg-line/70 animate-pulse" />
+              ))}
+            </div>
+          )}
+          {data && (
+            <div
+              ref={linesRef}
+              dir="rtl"
+              lang="ar"
+              className="mushaf-lines font-hafs text-ink"
+              style={{ fontSize: size, width: measuring ? 'max-content' : width || '100%', visibility: measuring ? 'hidden' : 'visible', position: measuring ? 'absolute' : 'relative' }}
+            >
+              {bands.map((b, i) => (
+                <div key={i} className={`tk-band tk-${b.g}`} style={{ top: b.top, left: b.left, width: b.width, height: b.height }} />
+              ))}
+              {data.lines.map((l, li) => {
+                const h = { height: `${LINE_H}em` };
+                if (l.type === 'header')
+                  return (
+                    <div key={li} data-line="header" className="mushaf-line" style={h}>
+                      <div className="surah-head">
+                        <span className="text-[0.92em] text-teal-deep dark:text-ink">سُورَةُ {surahArabic(l.surah)}</span>
+                      </div>
                     </div>
-                    {b.header.surah !== 1 && b.header.surah !== 9 && <p className="text-center text-[0.95em] mt-1">بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ</p>}
+                  );
+                if (l.type === 'basmalah')
+                  return (
+                    <div key={li} data-line="basmalah" className="mushaf-line center" style={h}>
+                      {basmalahWords().map((w, i) => (
+                        <span key={i}>{w}</span>
+                      ))}
+                    </div>
+                  );
+                const lineNat = nat?.[li];
+                const full = !center && (!lineNat || lineNat.w + (lineNat.n - 1) * MIN_GAP > Math.max(widest, REF_EM) * 0.45);
+                return (
+                  <div key={li} data-line="text" className={'mushaf-line ' + (measuring ? '' : full ? 'justify' : 'center')} style={h}>
+                    {l.segs.flatMap((s, si) => {
+                      const a = data.ayahs.find((x) => x.key === s.key)!;
+                      const hidden = hide && !revealed.has(s.key);
+                      const st = playing === s.key ? ' play' : sel === s.key ? ' sel' : '';
+                      const g = groups?.get(s.key);
+                      const tap = () => onTap(a);
+                      const els = s.words.map((w, wi) => (
+                        <span key={`${si}-${wi}`} data-g={g} className={'mw' + st + (hidden ? ' mushaf-hidden' : '')} onClick={tap}>
+                          {w}
+                        </span>
+                      ));
+                      if (s.end)
+                        els.push(
+                          <span
+                            key={`${si}-e`}
+                            data-g={g}
+                            role="button"
+                            tabIndex={0}
+                            aria-label={`Ayat ${s.ayah} surat ${a.surahLatin}`}
+                            className={'mw mw-end' + st}
+                            onClick={tap}
+                            onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && tap()}
+                          >
+                            {ayahEnd(s.ayah)}
+                          </span>,
+                        );
+                      return els;
+                    })}
                   </div>
-                )}
-                <p className="text-justify" style={{ textAlignLast: b === blocks[blocks.length - 1] ? 'center' : 'auto' }}>
-                  {b.ayahs.map((a) => {
-                    const k = key(a);
-                    const hidden = hide && !revealed.has(k);
-                    return (
-                      <span
-                        key={k}
-                        role="button"
-                        tabIndex={0}
-                        aria-label={`Ayat ${a.ayah} surat ${a.surahLatin}`}
-                        onClick={() => onTap(a)}
-                        onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onTap(a)}
-                        className={'cursor-pointer rounded-md transition-colors ' + (playing === k ? 'bg-teal-soft' : sel === k ? 'bg-coral-soft' : 'hover:bg-sun-soft/60')}
-                      >
-                        <span className={hidden ? 'mushaf-hidden' : ''}>{a.text}</span>
-                        <span className="text-teal mx-0.5 whitespace-nowrap">{'۝' + toArabicNumber(a.ayah)}</span>{' '}
-                      </span>
-                    );
-                  })}
-                </p>
-              </Fragment>
-            ))}
-          </div>
-        )}
+                );
+              })}
+            </div>
+          )}
+        </div>
 
         <div className="text-center text-xs font-bold text-muted mt-1">{page}</div>
       </div>
@@ -154,7 +318,7 @@ export default function Mushaf() {
   const pages = wide ? (page % 2 === 1 ? [page, page + 1] : [page - 1, page]).filter((x) => x >= 1 && x <= TOTAL_PAGES) : [page];
   const qori = useStore((s) => s.profile.qori);
   const bookmarks = useStore((s) => s.bookmarks);
-  const { data: surahs } = useSurahList();
+  const tikrar = useStore((s) => !!s.profile.tikrar);
 
   const [sel, setSel] = useState<PageAyah | null>(null);
   const [hl, setHl] = useState<string | null>(params.get('hl'));
@@ -164,25 +328,36 @@ export default function Mushaf() {
   const [revealed, setRevealed] = useState<Set<string>>(new Set());
   const [qSheet, setQSheet] = useState(false);
   const [jump, setJump] = useState(false);
-  const [detail, setDetail] = useState<{ a: PageAyah; arti?: string; tafsir?: string; err?: boolean } | null>(null);
+  const [rep, setRep] = useState(3);
+  const [blockPlay, setBlockPlay] = useState<number | null>(null);
+  const [detail, setDetail] = useState<{ a: PageAyah; arab?: string; arti?: string; tafsir?: string; err?: boolean } | null>(null);
+  const [first, setFirst] = useState<PageAyah | null>(null);
+  const groupsRef = useRef(new Map<number, Map<string, number> | null>());
   const audio = useRef<HTMLAudioElement>(null);
   const queue = useRef<PageAyah[]>([]);
-  const continueFrom = useRef<'next-page' | null>(null);
+  const qi = useRef(0);
+  const continueFrom = useRef<string | null>(null);
 
   const go = useCallback((p: number) => nav(`/mushaf/${Math.min(TOTAL_PAGES, Math.max(1, p))}`, { replace: true }), [nav]);
   const step = wide ? 2 : 1;
   const nextPage = () => go(wide ? Math.max(...pages) + 1 : page + 1);
   const prevPage = () => go(wide ? Math.min(...pages) - step : page - 1);
+  const onGroups = useCallback((p: number, g: Map<string, number> | null) => groupsRef.current.set(p, g), []);
 
   // simpan terakhir dibaca + muat halaman berikutnya lebih dulu
   useEffect(() => {
-    fetchPage(page).then((d) => {
-      const a = d[0];
-      setState((s) => ({ ...s, lastRead: { surah: a.surah, ayah: a.ayah, name: a.surahLatin, page } }));
-    }).catch(() => {});
-    if (page < TOTAL_PAGES) fetchPage(page + step).catch(() => {});
+    fetchPage(pages[0])
+      .then((d) => {
+        const a = d.ayahs[0];
+        setFirst(a);
+        setState((s) => ({ ...s, lastRead: { surah: a.surah, ayah: a.ayah, name: a.surahLatin, page } }));
+      })
+      .catch(() => {});
+    if (page < TOTAL_PAGES) fetchPage(Math.min(TOTAL_PAGES, Math.max(...pages) + 1)).catch(() => {});
     setRevealed(new Set());
+    setBlockPlay(null);
     window.scrollTo({ top: 0 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, step]);
 
   useEffect(() => {
@@ -213,10 +388,12 @@ export default function Mushaf() {
     if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.5) (dx > 0 ? nextPage : prevPage)();
   };
 
-  // ---------- audio per halaman ----------
-  const playAyah = async (a: PageAyah) => {
-    if (!audio.current) return;
-    setPlaying(key(a));
+  // ---------- audio ----------
+  const playIndex = async (i: number) => {
+    const a = queue.current[i];
+    if (!audio.current || !a) return;
+    qi.current = i;
+    setPlaying(a.key);
     try {
       audio.current.src = await ayahAudioAsync(a.surah, a.ayah, qori);
       await audio.current.play();
@@ -225,28 +402,45 @@ export default function Mushaf() {
     }
   };
 
-  const startFrom = async (a: PageAyah | null) => {
-    const all = (await Promise.all(pages.map((p) => fetchPage(p).catch(() => [] as PageAyah[])))).flat();
+  const pageAyahs = async () => (await Promise.all(pages.map((p) => fetchPage(p).then((d) => d.ayahs).catch(() => [] as PageAyah[])))).flat().filter((a, i, all) => all.findIndex((x) => x.key === a.key) === i);
+
+  const startFrom = async (a: PageAyah | null, skipKey?: string | null) => {
+    setBlockPlay(null);
+    let all = await pageAyahs();
+    if (skipKey) all = all.filter((x) => x.key !== skipKey);
     queue.current = all;
-    const startAt = a ? all.findIndex((x) => key(x) === key(a)) : 0;
-    if (all[Math.max(0, startAt)]) playAyah(all[Math.max(0, startAt)]);
+    const at = a ? all.findIndex((x) => x.key === a.key) : 0;
+    playIndex(Math.max(0, at));
+  };
+
+  /** Putar satu blok Tikrar berulang-ulang. */
+  const playBlock = async (g: number) => {
+    const all = await pageAyahs();
+    const list = all.filter((a) => groupsRef.current.get(a.page)?.get(a.key) === g);
+    if (!list.length) return;
+    queue.current = Array.from({ length: rep }, () => list).flat();
+    setBlockPlay(g);
+    playIndex(0);
   };
 
   const onEnded = () => {
-    const i = queue.current.findIndex((x) => key(x) === playing);
-    const nx = queue.current[i + 1];
-    if (nx) playAyah(nx);
-    else if (Math.max(...pages) < TOTAL_PAGES) {
-      continueFrom.current = 'next-page';
+    const nx = qi.current + 1;
+    if (queue.current[nx]) playIndex(nx);
+    else if (blockPlay === null && Math.max(...pages) < TOTAL_PAGES) {
+      continueFrom.current = playing;
       nextPage();
-    } else setPlaying(null);
+    } else {
+      setPlaying(null);
+      setBlockPlay(null);
+    }
   };
 
-  // lanjut otomatis ke halaman berikutnya
+  // lanjut otomatis ke halaman berikutnya (lewati ayat yang baru selesai diputar)
   useEffect(() => {
-    if (continueFrom.current !== 'next-page') return;
+    if (continueFrom.current === null) return;
+    const skip = continueFrom.current;
     continueFrom.current = null;
-    startFrom(null);
+    startFrom(null, skip);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page]);
 
@@ -260,12 +454,13 @@ export default function Mushaf() {
   const stopAudio = () => {
     audio.current?.pause();
     setPlaying(null);
+    setBlockPlay(null);
   };
 
   // ---------- aksi ayat ----------
   const onTap = (a: PageAyah) => {
-    if (hide && !revealed.has(key(a))) {
-      setRevealed((r) => new Set(r).add(key(a)));
+    if (hide && !revealed.has(a.key)) {
+      setRevealed((r) => new Set(r).add(a.key));
       return;
     }
     setSel(a);
@@ -282,8 +477,9 @@ export default function Mushaf() {
     setSel(null);
     setDetail({ a });
     try {
-      const [d, t] = await Promise.all([fetchSurah(a.surah), fetchTafsir(a.surah).catch(() => ({} as Record<number, string>))]);
-      setDetail({ a, arti: d.ayat.find((x) => x.nomorAyat === a.ayah)?.teksIndonesia, tafsir: t[a.ayah] });
+      const [d, t] = await Promise.all([fetchSurah(a.surah), fetchTafsir(a.surah).catch(() => ({}) as Record<number, string>)]);
+      const ay = d.ayat.find((x) => x.nomorAyat === a.ayah);
+      setDetail({ a, arab: ay?.teksArab, arti: ay?.teksIndonesia, tafsir: t[a.ayah] });
     } catch {
       setDetail({ a, err: true });
     }
@@ -300,14 +496,7 @@ export default function Mushaf() {
     }
   };
 
-  const latinName = (n: number, fallback: string) => surahs?.find((s) => s.nomor === n)?.namaLatin ?? fallback;
-  const [first, setFirst] = useState<PageAyah | null>(null);
-  useEffect(() => {
-    fetchPage(pages[0]).then((d) => setFirst(d[0])).catch(() => {});
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pages.join(',')]);
-
-  const selKey = sel ? key(sel) : hl;
+  const selKey = sel ? sel.key : hl;
 
   return (
     <div className="min-h-screen bg-[#EFE9DA] dark:bg-bg pb-28" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
@@ -321,17 +510,30 @@ export default function Mushaf() {
             </svg>
           </Link>
           <button onClick={() => setJump(true)} className="flex-1 min-w-0 text-left" aria-label="Pindah halaman atau surat">
-            <span className="block font-display text-lg font-bold truncate leading-tight">{first ? latinName(first.surah, first.surahLatin) : 'Mushaf'} ▾</span>
+            <span className="block font-display text-lg font-bold truncate leading-tight">{first ? first.surahLatin : 'Mushaf'} ▾</span>
             <span className="block text-xs font-bold text-muted">
               Juz {first?.juz ?? '…'} · Halaman {pages.join('–')}
             </span>
+          </button>
+          <button
+            aria-label="Blok warna Tikrar"
+            aria-pressed={tikrar}
+            onClick={() => setProfile({ tikrar: !tikrar })}
+            className={'h-11 px-3 rounded-2xl border text-xs font-extrabold flex items-center gap-1.5 ' + (tikrar ? 'bg-teal text-white border-teal' : 'bg-card border-line')}
+          >
+            <span className="grid grid-cols-2 gap-[2px]" aria-hidden>
+              {[0, 1, 2, 3].map((g) => (
+                <span key={g} className={`w-[7px] h-[7px] rounded-[2px] tk-dot-${g}`} />
+              ))}
+            </span>
+            <span className="hidden sm:inline">Tikrar</span>
           </button>
           <button aria-label="Mode hafalan: sembunyikan ayat" aria-pressed={hide} onClick={() => { setHide(!hide); setRevealed(new Set()); }} className={'h-11 px-3 rounded-2xl border text-xs font-extrabold flex items-center gap-1.5 ' + (hide ? 'bg-coral text-white border-coral' : 'bg-card border-line')}>
             <Icon name="eye" size={22} />
             <span className="hidden sm:inline">{hide ? 'Mode hafalan' : 'Sembunyikan'}</span>
           </button>
           {first && (
-            <Link to={`/quran/${first.surah}?ayat=${first.ayah}`} onClick={() => setProfile({ readMode: 'ayat' })} className="h-11 px-3 rounded-2xl bg-card border border-line text-xs font-extrabold flex items-center">
+            <Link to={`/quran/${first.surah}?ayat=${first.ayah}`} onClick={() => setProfile({ readMode: 'ayat' })} className="h-11 px-3 rounded-2xl bg-card border border-line text-xs font-extrabold hidden min-[400px]:flex items-center">
               Terjemah
             </Link>
           )}
@@ -340,10 +542,31 @@ export default function Mushaf() {
 
       {hide && <p className="text-center text-xs font-bold text-coral-ink bg-coral-soft py-2">Mode hafalan: ayat disamarkan. Baca dari hafalan, ketuk ayat untuk membuka.</p>}
 
+      {tikrar && (
+        <div className="max-w-[1320px] mx-auto px-3 md:px-6 pt-3">
+          <div className="max-w-[600px] mx-auto flex items-center gap-1.5 overflow-x-auto scrollbar-none">
+            <span className="text-[11px] font-extrabold text-muted shrink-0">Ulang blok:</span>
+            {[0, 1, 2, 3].map((g) => (
+              <button
+                key={g}
+                onClick={() => (blockPlay === g ? stopAudio() : playBlock(g))}
+                className={'chip shrink-0 gap-1.5 ' + (blockPlay === g ? 'bg-teal text-white border-teal' : 'bg-card border-line')}
+              >
+                <span className={`w-2.5 h-2.5 rounded-full tk-dot-${g}`} aria-hidden />
+                {blockPlay === g ? '■ Blok ' + (g + 1) : 'Blok ' + (g + 1)}
+              </button>
+            ))}
+            <button onClick={() => setRep(rep === 1 ? 3 : rep === 3 ? 5 : rep === 5 ? 10 : 1)} className="chip shrink-0 bg-card border-line" aria-label={`Diulang ${rep} kali, ketuk untuk ganti`}>
+              ×{rep}
+            </button>
+          </div>
+        </div>
+      )}
+
       <main className="max-w-[1320px] mx-auto px-2 md:px-6 pt-3">
-        <div dir="rtl" className="flex gap-4 items-stretch">
+        <div dir="rtl" className="flex gap-4 items-start">
           {pages.map((p) => (
-            <MushafPage key={p} page={p} sel={selKey} playing={playing} hide={hide} revealed={revealed} onTap={onTap} />
+            <MushafPage key={p} page={p} sel={selKey} playing={playing} hide={hide} revealed={revealed} tikrar={tikrar} onTap={onTap} onGroups={onGroups} />
           ))}
         </div>
       </main>
@@ -388,7 +611,7 @@ export default function Mushaf() {
       </nav>
 
       {/* aksi ayat */}
-      <Sheet open={!!sel} onClose={() => setSel(null)} title={sel ? `QS. ${latinName(sel.surah, sel.surahLatin)}: ${sel.ayah}` : ''}>
+      <Sheet open={!!sel} onClose={() => setSel(null)} title={sel ? `QS. ${sel.surahLatin}: ${sel.ayah}` : ''}>
         {sel && (
           <div className="grid grid-cols-2 gap-2">
             <button className="btn-coral col-span-2" onClick={() => { const a = sel; setSel(null); startFrom(a); }}>
@@ -407,11 +630,11 @@ export default function Mushaf() {
         )}
       </Sheet>
 
-      <Sheet open={!!detail} onClose={() => setDetail(null)} title={detail ? `QS. ${latinName(detail.a.surah, detail.a.surahLatin)}: ${detail.a.ayah}` : ''}>
+      <Sheet open={!!detail} onClose={() => setDetail(null)} title={detail ? `QS. ${detail.a.surahLatin}: ${detail.a.ayah}` : ''}>
         {detail && (
           <div className="flex flex-col gap-3">
-            <p lang="ar" dir="rtl" className="font-quran text-[26px] leading-[2.1] text-right">
-              {detail.a.text}
+            <p lang="ar" dir="rtl" className="font-hafs text-[26px] leading-[2.1] text-right">
+              {detail.a.text} <span className="mw-end">{ayahEnd(detail.a.ayah)}</span>
             </p>
             {detail.err && <p className="text-sm text-danger font-semibold">Gagal memuat. Periksa koneksi internet.</p>}
             {!detail.err && !detail.arti && <p className="text-sm text-muted">Memuat terjemah…</p>}
@@ -439,10 +662,7 @@ export default function Mushaf() {
               onClick={() => {
                 setProfile({ qori: q.id });
                 setQSheet(false);
-                if (playing) {
-                  const cur = queue.current.find((x) => key(x) === playing);
-                  if (cur) setTimeout(() => startFrom(cur), 50);
-                }
+                if (playing) setTimeout(() => playIndex(qi.current), 50);
               }}
               className={'text-left min-h-[48px] px-3 py-2 rounded-xl border text-sm font-bold ' + (qori === q.id ? 'bg-teal-soft border-teal' : 'border-line')}
             >
@@ -460,10 +680,13 @@ export default function Mushaf() {
 
 function JumpSheet({ open, onClose, page }: { open: boolean; onClose: () => void; page: number }) {
   const nav = useNavigate();
-  const { data } = useSurahList();
   const [p, setP] = useState(String(page));
   const [q, setQ] = useState('');
-  const list = (data ?? []).filter((s) => !q || s.namaLatin.toLowerCase().replace(/[-'\s]/g, '').includes(q.toLowerCase().replace(/[-'\s]/g, '')) || String(s.nomor) === q);
+  const norm = (x: string) => x.toLowerCase().replace(/[-'\s]/g, '');
+  const list = useMemo(
+    () => Array.from({ length: 114 }, (_, i) => ({ nomor: i + 1, latin: SURAH_NAMES[i] })).filter((s) => !q || norm(s.latin).includes(norm(q)) || String(s.nomor) === q),
+    [q],
+  );
   return (
     <Sheet open={open} onClose={onClose} title="Pindah ke…">
       <form
@@ -485,12 +708,14 @@ function JumpSheet({ open, onClose, page }: { open: boolean; onClose: () => void
         {list.map((s) => (
           <button key={s.nomor} onClick={() => { onClose(); nav(`/mushaf/surah/${s.nomor}`, { replace: true }); }} className="flex items-center justify-between min-h-[44px] px-3 rounded-xl hover:bg-bg text-left">
             <span className="font-bold text-sm">
-              {s.nomor}. {s.namaLatin}
+              {s.nomor}. {s.latin}
             </span>
-            <span className="font-arabic text-lg text-teal">{s.nama}</span>
+            <span className="font-hafs text-lg text-teal">{surahArabic(s.nomor)}</span>
           </button>
         ))}
       </div>
+      <p className="text-[11px] text-muted mt-3 leading-snug">Mushaf Madinah 15 baris (rasm Utsmani, Hafs). Teks & font: King Fahd Complex (KFGQPC), data quran-text (CC BY 4.0).</p>
     </Sheet>
   );
 }
+

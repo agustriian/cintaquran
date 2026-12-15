@@ -26,10 +26,16 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,woff2,ttf}', 'mushaf/meta.json'],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         navigateFallback: 'index.html',
         runtimeCaching: [
+          {
+            // halaman mushaf standar 15 baris (file statis milik aplikasi)
+            urlPattern: ({ url }) => url.pathname.startsWith('/mushaf/') && url.pathname.endsWith('.json'),
+            handler: 'CacheFirst',
+            options: { cacheName: 'mushaf-pages-v1', expiration: { maxEntries: 650, maxAgeSeconds: 60 * 60 * 24 * 365 } },
+          },
           {
             // teks, latin, terjemahan: tampil cepat dari cache, diperbarui di belakang
             urlPattern: /^https:\/\/equran\.id\/api\/v2\/.*/i,

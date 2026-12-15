@@ -166,8 +166,6 @@ export default function Profil() {
           <p className="text-xs text-muted mt-1">Langsung terhubung ke WhatsApp admin CintaQuran.</p>
           <div className="grid grid-cols-2 gap-2 mt-3">
             <a className="btn bg-[#25D366] text-white" href={waLink('bantuan')} target="_blank" rel="noopener noreferrer">Tanya admin</a>
-            <a className="btn-ghost" href={waLink('bug')} target="_blank" rel="noopener noreferrer">Lapor masalah</a>
-            <a className="btn-ghost" href={waLink('saran')} target="_blank" rel="noopener noreferrer">Kirim saran</a>
             <a className="btn bg-coral-soft text-ink" href={waLink('dukung')} target="_blank" rel="noopener noreferrer">Dukung kami</a>
           </div>
         </section>

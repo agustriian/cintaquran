@@ -181,17 +181,21 @@ export default function GamePlay() {
               {q.gameType === 'tebak_juz' && 'Ayat ini ada di juz berapa?'}
               {q.gameType === 'tebak_surat' && 'Ayat ini dari surat apa?'}
               {q.gameType === 'puzzle_ayat' && `Susun kata-kata ini menjadi ayat${q.partial ? ' (potongan awal ayat)' : ''}`}
+              {q.ask}
             </p>
-            {q.gameType !== 'puzzle_ayat' && (
-              <p lang="ar" dir="rtl" className="font-arabic text-[26px] md:text-[30px] leading-[2.1]">
+            {q.gameType !== 'puzzle_ayat' && q.text && (
+              <p lang="ar" dir="rtl" className={'font-arabic leading-[2.1] ' + (q.gameType === 'tebak_arti' ? 'text-[44px] md:text-[52px] text-teal' : 'text-[26px] md:text-[30px]')}>
                 {q.text}
               </p>
             )}
+            {q.latin && <p className={'font-display font-bold ' + (q.text ? 'text-lg' : 'text-2xl md:text-3xl py-4')}>{q.latin}</p>}
+            {q.gameType !== 'tebak_arti' && (
             <div className="flex flex-wrap justify-center gap-1.5 mt-3 text-[11px] font-bold text-muted">
               {q.gameType !== 'tebak_surat' && <span className="px-2 py-1 rounded-lg bg-bg">{q.surahName}</span>}
               {q.gameType !== 'tebak_juz' && <span className="px-2 py-1 rounded-lg bg-bg">Juz {q.juz}</span>}
               {q.gameType !== 'tebak_ayat' && <span className="px-2 py-1 rounded-lg bg-bg">Ayat {q.ayah}</span>}
             </div>
+            )}
           </section>
 
           {q.puzzle ? (

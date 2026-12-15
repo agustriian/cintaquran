@@ -25,6 +25,7 @@ export interface State {
     arabicSize: number;
     dark: boolean;
     readMode: 'mushaf' | 'ayat';
+    tikrar?: boolean; // blok warna 4 bagian di mushaf
   };
   xp: number;
   days: Record<string, { ayat: number; xp: number; udzur?: boolean }>;
