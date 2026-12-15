@@ -199,3 +199,129 @@ export async function shareProgressCard({ name, streak, hafal, xp, level }: { na
   footer(ctx);
   await deliver(c, 'cintaquran-progres.png', 'Progres hafalanku di CintaQuran');
 }
+
+const appUrl = () => (typeof location !== 'undefined' ? location.origin : 'cintaquran');
+
+/** Kartu hasil game (skor, pesan islami, logo CintaQuran). */
+export async function shareGameResult({ game, correct, total, xp, name, title, sub }: { game: string; correct: number; total: number; xp: number; name?: string; title: string; sub: string }) {
+  await ready();
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const ctx = c.getContext('2d')!;
+  base(ctx);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#FFB49E';
+  ctx.font = '800 32px "Plus Jakarta Sans", sans-serif';
+  ctx.fillText(`GAME QUR'AN · ${game.toUpperCase()}`, W / 2, 270);
+  if (name) {
+    ctx.fillStyle = CREAM;
+    ctx.font = '600 36px "Plus Jakarta Sans", sans-serif';
+    ctx.fillText(name, W / 2, 330);
+  }
+  // lingkaran skor
+  const score = Math.round((correct / Math.max(1, total)) * 100);
+  ctx.save();
+  ctx.lineWidth = 34;
+  ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+  ctx.beginPath();
+  ctx.arc(W / 2, 600, 200, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeStyle = CORAL;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.arc(W / 2, 600, 200, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * score) / 100);
+  ctx.stroke();
+  ctx.restore();
+  ctx.fillStyle = '#fff';
+  ctx.font = '700 150px Outfit, sans-serif';
+  ctx.fillText(String(score), W / 2, 652);
+  ctx.fillStyle = CREAM;
+  ctx.font = '700 34px "Plus Jakarta Sans", sans-serif';
+  ctx.fillText(`${correct} dari ${total} benar · +${xp} XP`, W / 2, 880);
+  ctx.fillStyle = '#fff';
+  const t = fit(ctx, title, (s) => `700 ${s}px Outfit, sans-serif`, 66, 40, 860, 150, 1.2);
+  ctx.font = `700 ${t.size}px Outfit, sans-serif`;
+  let y = 975;
+  t.lines.forEach((l) => {
+    ctx.fillText(l, W / 2, y);
+    y += t.size * 1.2;
+  });
+  const sb = fit(ctx, sub, (s) => `600 ${s}px "Plus Jakarta Sans", sans-serif`, 30, 22, 820, 110, 1.4);
+  ctx.fillStyle = CREAM;
+  ctx.font = `600 ${sb.size}px "Plus Jakarta Sans", sans-serif`;
+  y += 10;
+  sb.lines.forEach((l) => {
+    ctx.fillText(l, W / 2, y);
+    y += sb.size * 1.4;
+  });
+  footer(ctx);
+  await deliver(c, 'cintaquran-hasil-game.png', `Alhamdulillah, nilaiku ${score} di game "${game}" CintaQuran! Yuk ikut uji hafalan, gratis: ${appUrl()}`);
+}
+
+/** Kartu prestasi (selesai hafal surat / juz, khatam). */
+export async function shareAchievement({ kicker, title, arab, sub, name }: { kicker: string; title: string; arab?: string; sub: string; name?: string }) {
+  await ready();
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const ctx = c.getContext('2d')!;
+  base(ctx);
+  ctx.textAlign = 'center';
+  // medali
+  ctx.fillStyle = '#F7C548';
+  ctx.beginPath();
+  ctx.arc(W / 2, 360, 110, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = CORAL;
+  ctx.beginPath();
+  ctx.moveTo(W / 2 - 70, 440);
+  ctx.lineTo(W / 2 - 110, 560);
+  ctx.lineTo(W / 2 - 40, 530);
+  ctx.lineTo(W / 2, 470);
+  ctx.moveTo(W / 2 + 70, 440);
+  ctx.lineTo(W / 2 + 110, 560);
+  ctx.lineTo(W / 2 + 40, 530);
+  ctx.lineTo(W / 2, 470);
+  ctx.fill();
+  ctx.fillStyle = '#F7C548';
+  ctx.beginPath();
+  ctx.arc(W / 2, 360, 110, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = TEAL;
+  ctx.font = '700 120px Outfit, sans-serif';
+  ctx.fillText('★', W / 2, 402);
+  ctx.fillStyle = '#FFB49E';
+  ctx.font = '800 32px "Plus Jakarta Sans", sans-serif';
+  ctx.fillText(kicker.toUpperCase(), W / 2, 640);
+  ctx.fillStyle = '#fff';
+  const t = fit(ctx, title, (s) => `700 ${s}px Outfit, sans-serif`, 80, 44, 880, 200, 1.15);
+  ctx.font = `700 ${t.size}px Outfit, sans-serif`;
+  let y = 640 + t.size + 20;
+  t.lines.forEach((l) => {
+    ctx.fillText(l, W / 2, y);
+    y += t.size * 1.15;
+  });
+  if (arab) {
+    ctx.direction = 'rtl';
+    ctx.font = '400 72px Amiri, serif';
+    ctx.fillText(arab, W / 2, y + 50);
+    ctx.direction = 'ltr';
+    y += 110;
+  }
+  ctx.fillStyle = CREAM;
+  const sb = fit(ctx, sub, (s) => `600 ${s}px "Plus Jakarta Sans", sans-serif`, 34, 22, 820, 140, 1.4);
+  ctx.font = `600 ${sb.size}px "Plus Jakarta Sans", sans-serif`;
+  y += 30;
+  sb.lines.forEach((l) => {
+    ctx.fillText(l, W / 2, y);
+    y += sb.size * 1.4;
+  });
+  if (name) {
+    ctx.font = '700 30px "Plus Jakarta Sans", sans-serif';
+    ctx.fillStyle = '#fff';
+    ctx.fillText(`— ${name} —`, W / 2, H - 175);
+  }
+  footer(ctx);
+  await deliver(c, 'cintaquran-prestasi.png', `${title} — Alhamdulillah! Dicatat di CintaQuran: ${appUrl()}`);
+}

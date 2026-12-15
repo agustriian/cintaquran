@@ -4,7 +4,7 @@ import Icon from '../components/Icon';
 import { ErrorBox, Page, PageHeader, Skeleton } from '../components/ui';
 import { useSurahList } from '../lib/hooks';
 import { JUZ30 } from '../lib/quran';
-import { useStore } from '../lib/store';
+import { setState, useStore } from '../lib/store';
 import { speechSupported } from '../lib/speech';
 
 export default function Setor() {
@@ -23,17 +23,20 @@ export default function Setor() {
   const [from, setFrom] = useState(1);
   const [to, setTo] = useState(5);
 
+  // isi otomatis rentang ayat hanya saat surat berganti (tidak menimpa angka yang sedang diketik)
+  const infoReady = !!info;
   useEffect(() => {
     if (!info) return;
     if (setorTarget && setorTarget.surah === surah) {
-      setFrom(setorTarget.from);
-      setTo(setorTarget.to);
+      setFrom(Math.min(setorTarget.from, info.jumlahAyat));
+      setTo(Math.min(setorTarget.to, info.jumlahAyat));
       return;
     }
     const f = done >= info.jumlahAyat ? 1 : done + 1;
     setFrom(f);
     setTo(Math.min(info.jumlahAyat, f + target - 1));
-  }, [surah, info, done, target, setorTarget]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [surah, infoReady]);
 
   const list = useMemo(() => {
     if (!data) return [];
@@ -43,6 +46,13 @@ export default function Setor() {
   }, [data, q, showAll]);
 
   const max = info?.jumlahAyat ?? 1;
+  const start = () => {
+    const a = Math.max(1, Math.min(max, Math.min(from, to)));
+    const b = Math.max(1, Math.min(max, Math.max(from, to)));
+    // simpan pilihan supaya tidak berubah lagi saat kembali ke halaman ini
+    setState((x) => ({ ...x, setorTarget: { surah, from: a, to: b, name: info?.namaLatin ?? '' } }));
+    nav(`/${mode === 'hafal' ? 'hafal' : 'setor'}/${surah}?from=${a}&to=${b}`);
+  };
 
   return (
     <Page>
@@ -78,20 +88,17 @@ export default function Setor() {
             <p className="text-xs font-bold text-muted">
               {info.jumlahAyat} ayat · sudah disetor sampai ayat {done}
             </p>
-            <div className="flex items-end gap-3 mt-4">
-              <label className="text-xs font-bold text-muted">
-                Dari ayat
-                <input type="number" min={1} max={max} value={from} onChange={(e) => setFrom(Math.max(1, Math.min(max, Number(e.target.value) || 1)))} className="block w-24 min-h-[46px] mt-1 px-3 rounded-xl border border-line bg-bg text-ink text-base font-bold" />
-              </label>
-              <label className="text-xs font-bold text-muted">
-                Sampai
-                <input type="number" min={1} max={max} value={to} onChange={(e) => setTo(Math.max(1, Math.min(max, Number(e.target.value) || 1)))} className="block w-24 min-h-[46px] mt-1 px-3 rounded-xl border border-line bg-bg text-ink text-base font-bold" />
-              </label>
+            <div className="flex items-end gap-2.5 mt-4">
+              <AyahField label="Dari ayat" value={from} max={max} onChange={setFrom} />
+              <AyahField label="Sampai ayat" value={to} max={max} onChange={setTo} />
               <button className="btn-ghost text-xs" onClick={() => { setFrom(1); setTo(max); }}>
                 Satu surat
               </button>
             </div>
-            <button className="btn-coral w-full min-h-[52px] text-base mt-5" onClick={() => nav(`/${mode === 'hafal' ? 'hafal' : 'setor'}/${surah}?from=${Math.min(from, to)}&to=${Math.max(from, to)}`)}>
+            <p className="text-xs font-bold text-muted mt-2">
+              {from <= to ? `Ayat ${from} sampai ${to} · ${to - from + 1} ayat` : `Ayat ${to} sampai ${from} (urutan dibalik otomatis)`}
+            </p>
+            <button className="btn-coral w-full min-h-[52px] text-base mt-4" onClick={start}>
               <Icon name={mode === 'hafal' ? 'layers' : 'mic'} size={26} />
               {mode === 'hafal' ? 'Mulai menghafal' : 'Mulai setor'}
             </button>
@@ -134,5 +141,38 @@ export default function Setor() {
         </div>
       )}
     </Page>
+  );
+}
+
+/** Kolom nomor ayat: boleh dikosongkan saat mengetik, dirapikan saat selesai. */
+export function AyahField({ label, value, max, onChange }: { label: string; value: number; max: number; onChange: (n: number) => void }) {
+  const [txt, setTxt] = useState(String(value));
+  useEffect(() => setTxt(String(value)), [value]);
+  const commit = (t: string) => {
+    const n = Math.max(1, Math.min(max, parseInt(t, 10) || 1));
+    setTxt(String(n));
+    onChange(n);
+  };
+  return (
+    <label className="text-xs font-bold text-muted">
+      {label}
+      <input
+        type="text"
+        inputMode="numeric"
+        pattern="[0-9]*"
+        value={txt}
+        onFocus={(e) => e.target.select()}
+        onChange={(e) => {
+          const t = e.target.value.replace(/[^0-9]/g, '').slice(0, 3);
+          setTxt(t);
+          const n = parseInt(t, 10);
+          if (n >= 1 && n <= max) onChange(n);
+        }}
+        onBlur={(e) => commit(e.target.value)}
+        onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+        className="block w-[88px] min-h-[46px] mt-1 px-3 rounded-xl border border-line bg-bg text-ink text-base font-bold"
+      />
+      <span className="block text-[10px] mt-0.5">1–{max}</span>
+    </label>
   );
 }

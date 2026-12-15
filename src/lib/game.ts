@@ -8,6 +8,7 @@ export const GAME_TYPES = [
   { id: 'tebak_ayat', name: 'Tebak Nomor Ayat', icon: 'hash', tint: 'bg-rose-soft', desc: 'Ini ayat ke berapa?' },
   { id: 'tebak_juz', name: 'Tebak Juz', icon: 'book2', tint: 'bg-coral-soft', desc: 'Ayat ini di juz berapa?' },
   { id: 'tebak_arti', name: 'Tebak Arti Surat', icon: 'star', tint: 'bg-sun-soft', desc: 'Apa arti nama surat ini?' },
+  { id: 'asmaul_husna', name: 'Asmaul Husna', icon: 'moon', tint: 'bg-teal-soft', desc: 'Tebak arti 99 nama Allah' },
 ] as const;
 
 
@@ -96,7 +97,24 @@ function buildArti(list: Surah[], pool: number[]): Question[] {
   });
 }
 
+/** Asmaul Husna: nama → arti, dan arti → nama. Tidak perlu internet. */
+async function buildAsmaul(): Promise<Question[]> {
+  const names = (await import('../data/asmaul-husna.json')).default as [string, string, string][];
+  return shuffle(names.map((n, i) => [n, i] as const))
+    .slice(0, QUESTION_COUNT)
+    .map(([n, i], k) => {
+      const base = { gameType: 'asmaul_husna' as GameType, surahName: '', surahNumber: 0, ayah: i + 1, juz: 0 };
+      if (k % 2 === 0) {
+        const wrong = shuffle(names.filter((x) => x[2] !== n[2]).map((x) => x[2])).slice(0, 3);
+        return { ...base, text: n[0], latin: n[1], ask: 'Apa arti nama Allah ini?', options: shuffle([n[2], ...wrong]), answer: n[2] };
+      }
+      const wrong = shuffle(names.filter((x) => x[1] !== n[1]).map((x) => x[1])).slice(0, 3);
+      return { ...base, text: '', latin: `“${n[2]}”`, ask: 'Nama Allah manakah yang artinya…', options: shuffle([n[1], ...wrong]), answer: n[1] };
+    });
+}
+
 export async function buildQuestions(type: GameType, scope: Scope): Promise<Question[]> {
+  if (type === 'asmaul_husna') return buildAsmaul();
   const list = await fetchSurahList();
   if (type === 'tebak_arti') {
     const pool = scope.kind === 'random' ? list.map((s) => s.nomor) : await surahPool(scope, list);

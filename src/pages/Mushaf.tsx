@@ -6,7 +6,8 @@ import MushafPage, { type Decorate } from '../components/MushafPage';
 import { ayahEnd, fetchPage, pageOf, surahArabic, SURAH_LATIN as SURAH_NAMES, TOTAL_PAGES, type PageAyah } from '../lib/mushaf';
 import { QORI, ayahAudioAsync, fetchSurah, fetchTafsir, qoriName } from '../lib/quran';
 import { shareAyatCard } from '../lib/sharecard';
-import { setProfile, setState, useStore } from '../lib/store';
+import { recordPageRead, setProfile, setState, useStore } from '../lib/store';
+import { sfx, toast } from '../lib/feedback';
 
 function useWide() {
   const q = '(min-width: 1180px)';
@@ -84,6 +85,22 @@ export default function Mushaf() {
     setRevealed(new Set());
     setBlockPlay(null);
     window.scrollTo({ top: 0 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page, step]);
+
+  // tilawah: halaman dianggap dibaca setelah terbuka 20 detik
+  useEffect(() => {
+    const t = setTimeout(() => {
+      let khatam = false;
+      pages.forEach((pg) => {
+        if (recordPageRead(pg) === 'khatam') khatam = true;
+      });
+      if (khatam) {
+        sfx.selesai();
+        toast('Alhamdulillah, khatam Al-Qur’an!', 'ok', 'Semoga Allah terima tilawahmu. Bagikan kartu khatam di menu Tilawah.');
+      }
+    }, 20000);
+    return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, step]);
 

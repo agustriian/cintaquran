@@ -15,6 +15,19 @@ Gratis, tanpa iklan. by: agustriian
 - Responsive: navigasi bawah di HP, sidebar di tablet/laptop, baca 2 kolom di laptop
 - PWA: bisa di-install ke layar utama, teks Al-Qur'an yang pernah dibuka tersedia offline
 
+## Baru di versi 2.5
+
+- **Ucapan islami + bunyi**: jawaban benar "MaasyaaAllah, benar!", salah dapat kalimat penyemangat; bunyi saat memilih/benar/salah/selesai (bisa dimatikan di Profil).
+- **Bagikan hasil game**: kartu nilai dengan logo CintaQuran, langsung ke WA/IG/lainnya.
+- **Laporan setoran ke WhatsApp** (nomor guru/orang tua bisa disimpan di Profil).
+- **Banyak profil di satu HP**: tiap anak/murid punya progres sendiri.
+- **Dengar & Ulang**: ulang tiap ayat, ulang rentang, kecepatan, jeda untuk menirukan.
+- **Tilawah harian**: halaman mushaf tercatat otomatis, target per hari, grafik 7 hari, progres khatam + kartu khatam.
+- **Kartu prestasi** saat hafal satu surat / Juz 30.
+- **Asmaul Husna** (99 nama + arti) dan game tebak artinya.
+- **Cari ayat**: nomor (2:255, "yasin 9"), kata terjemahan, latin, atau teks Arab.
+- Perbaikan: kolom "dari ayat – sampai ayat" di Setor bisa diketik bebas.
+
 ## Baru di versi 2.4
 
 - **Mushaf persis mushaf cetak**: tata letak Mushaf Madinah cetakan 1405 H (KFGQPC V1), sama dengan mushaf cetak yang umum di Indonesia dan aplikasi Quran Best. Tiap halaman memakai font glyph King Fahd Complex sendiri, jadi bentuk huruf, baris dan letak kata sama dengan cetakan. Font & data ada di `public/qpc1` dan `public/mushaf` (sumber di `public/mushaf/SOURCES.md`).

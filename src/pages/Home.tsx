@@ -3,7 +3,8 @@ import { useEffect, useMemo, useState } from 'react';
 import Icon from '../components/Icon';
 import { LogoMark } from '../components/Layout';
 import { Page } from '../components/ui';
-import { dayKey, daysSince, needReview, streakOf, useStore, setState } from '../lib/store';
+import { dayKey, daysSince, needReview, streakOf, useProfiles, useStore, setState } from '../lib/store';
+import { AVA, initial, ProfileSheet } from '../components/ProfileSwitch';
 import { fmtTime, hijriToday, nextPrayer } from '../lib/prayer';
 import { useNow, useSurahList } from '../lib/hooks';
 import { fetchSurah } from '../lib/quran';
@@ -96,6 +97,8 @@ export default function Home() {
   const dateStr = now.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
   const [loc, setLoc] = useState(false);
+  const [psOpen, setPsOpen] = useState(false);
+  const pf = useProfiles();
   const [locBusy, setLocBusy] = useState(false);
   const locate = async () => {
     setLocBusy(true);
@@ -130,7 +133,12 @@ export default function Home() {
               </svg>
             </Link>
           </div>
-          <p className="mt-5 md:mt-3 text-[13px] font-semibold text-white/70">
+          <button onClick={() => setPsOpen(true)} className="mt-4 inline-flex items-center gap-2 h-10 pl-1 pr-3 rounded-full bg-white/10 border border-white/15 text-sm font-bold" aria-label="Ganti profil pengguna">
+            <span className={'w-8 h-8 rounded-full text-white font-display font-bold flex items-center justify-center ' + AVA[(pf.list.find((x) => x.id === pf.active)?.color ?? 0) % AVA.length]}>{initial(p.name || 'P')}</span>
+            {p.name || 'Profil'}
+            {pf.list.length > 1 ? ` · ${pf.list.length} profil` : ''} ▾
+          </button>
+          <p className="mt-3 text-[13px] font-semibold text-white/70">
             {dateStr} · {hijriToday(now)}
           </p>
           <h1 className="font-display text-[26px] md:text-3xl font-bold leading-tight mt-0.5 mb-4">Assalamu'alaikum{p.name ? `, ${p.name}` : ''}</h1>
@@ -244,11 +252,15 @@ export default function Home() {
               <Tile to="/quran" icon="quran" tint="bg-teal-soft" label="Al-Qur'an" sub="Baca & tafsir" />
               <Tile to="/setor?mode=hafal" icon="layers" tint="bg-sky-soft" label="Hafalkan" sub="Hafalan terpandu" />
               <Tile to="/hafalanku" icon="trophy" tint="bg-sun-soft" label="Hafalanku" sub={`${hafalCount} surat hafal`} />
-              <Tile to="/main" icon="game" tint="bg-lilac-soft" label="Main" sub="7 permainan" />
+              <Tile to="/main" icon="game" tint="bg-lilac-soft" label="Main" sub="9 permainan" />
               <Tile to="/dzikir" icon="tasbih" tint="bg-coral-soft" label="Dzikir & Doa" sub={dzikirSub} />
               <Tile to="/tasbih" icon="repeat" tint="bg-rose-soft" label="Tasbih" sub="Penghitung dzikir" />
               <Tile to="/sholat" icon="mosque" tint="bg-teal-soft" label="Jadwal Sholat" sub={p.city} />
               <Tile to="/kiblat" icon="compass" tint="bg-sky-soft" label="Kiblat" sub="Arah kiblat" />
+              <Tile to="/dengar" icon="repeat" tint="bg-coral-soft" label="Dengar & Ulang" sub="Murottal berulang" />
+              <Tile to="/tilawah" icon="book2" tint="bg-sun-soft" label="Tilawah" sub={`${s.tilawah?.[dk]?.length ?? 0}/${p.tilawahTarget ?? 4} halaman hari ini`} />
+              <Tile to="/asmaul-husna" icon="star" tint="bg-teal-soft" label="Asmaul Husna" sub="99 nama Allah" />
+              <Tile to="/cari" icon="search" tint="bg-lilac-soft" label="Cari Ayat" sub="Kata, nomor, Arab" />
             </div>
           </section>
 
@@ -304,6 +316,7 @@ export default function Home() {
         </div>
       </Page>
       <LocationSheet open={loc} onClose={() => setLoc(false)} />
+      <ProfileSheet open={psOpen} onClose={() => setPsOpen(false)} />
     </div>
   );
 }

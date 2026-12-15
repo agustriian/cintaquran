@@ -5,6 +5,8 @@ import Icon from '../components/Icon';
 import { BackButton, ErrorBox, Skeleton } from '../components/ui';
 import { buildQuestions, GAME_TYPES, type GameType, type Question, type Scope } from '../lib/game';
 import { addXp, setHafal, setState, getState } from '../lib/store';
+import { feedbackBenar, feedbackSalah, hasilPesan, sfx } from '../lib/feedback';
+import { shareGameResult } from '../lib/sharecard';
 
 const TIMER = 45;
 
@@ -68,7 +70,10 @@ export default function GamePlay() {
       if (!q || answered) return;
       setAnswered(true);
       setPicked(opt);
-      if (opt !== null && opt === q.answer) setCorrect((c) => c + 1);
+      if (opt !== null && opt === q.answer) {
+        setCorrect((c) => c + 1);
+        feedbackBenar();
+      } else feedbackSalah(opt === null ? 'Waktu habis' : undefined);
       setTimeout(next, opt === q.answer ? 1100 : 2000);
     },
     [q, answered, next],
@@ -87,6 +92,7 @@ export default function GamePlay() {
   useEffect(() => {
     if (!done || savedRef.current || !cfg || !qs) return;
     savedRef.current = true;
+    sfx.selesai();
     const score = correct * 10;
     addXp(score);
     setState((s) => ({ ...s, bestScore: { ...s.bestScore, [cfg.type]: Math.max(s.bestScore[cfg.type] ?? 0, score) } }));
@@ -103,6 +109,9 @@ export default function GamePlay() {
   if (done && qs) {
     const total = qs.length;
     const badge = correct >= Math.ceil(total * 0.9) ? 'Sahabat Quran' : correct >= Math.ceil(total * 0.5) ? 'Pejuang Ayat' : 'Hafizh Pemula';
+    const nilai = Math.round((correct / Math.max(1, total)) * 100);
+    const pesan = hasilPesan(nilai);
+    const share = () => shareGameResult({ game: meta.name, correct, total, xp: correct * 10, name: getState().profile.name, title: pesan.title, sub: pesan.sub });
     return (
       <div className="max-w-md mx-auto px-4 pt-10 pb-16 text-center">
         <motion.div initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="flex justify-center">
@@ -111,7 +120,9 @@ export default function GamePlay() {
           </span>
         </motion.div>
         <p className="kicker text-coral mt-5">{meta.name} · selesai</p>
-        <h1 className="font-display text-3xl font-bold mt-1">{badge}</h1>
+        <h1 className="font-display text-3xl font-bold mt-1">{pesan.title}</h1>
+        <p className="text-sm font-semibold text-muted mt-1">{pesan.sub}</p>
+        <p className="inline-block mt-3 px-3 py-1 rounded-full bg-teal-soft text-teal text-xs font-extrabold">Gelar: {badge} · Nilai {nilai}</p>
         <div className="grid grid-cols-2 gap-3 mt-6">
           <div className="card p-4">
             <p className="text-xs font-bold text-muted">Jawaban benar</p>
@@ -126,12 +137,18 @@ export default function GamePlay() {
           </div>
         </div>
         <div className="flex flex-col gap-2.5 mt-6">
+          <button className="btn-teal min-h-[50px]" onClick={share}>
+            <Icon name="share" size={22} />
+            Bagikan hasil (WA, IG, dll)
+          </button>
           <button className="btn-coral min-h-[50px]" onClick={() => setRound((r) => r + 1)}>
             Main lagi
           </button>
-          <button className="btn-ghost" onClick={() => nav('/main?type=' + cfg.type)}>
-            Ganti cakupan
-          </button>
+          {cfg.type !== 'asmaul_husna' && (
+            <button className="btn-ghost" onClick={() => nav('/main?type=' + cfg.type)}>
+              Ganti cakupan
+            </button>
+          )}
           <Link className="btn-ghost" to="/">
             Ke Beranda
           </Link>
@@ -184,12 +201,12 @@ export default function GamePlay() {
               {q.ask}
             </p>
             {q.gameType !== 'puzzle_ayat' && q.text && (
-              <p lang="ar" dir="rtl" className={'font-arabic leading-[2.1] ' + (q.gameType === 'tebak_arti' ? 'text-[44px] md:text-[52px] text-teal' : 'text-[26px] md:text-[30px]')}>
+              <p lang="ar" dir="rtl" className={'font-arabic leading-[2.1] ' + (q.gameType === 'tebak_arti' || q.gameType === 'asmaul_husna' ? 'text-[44px] md:text-[52px] text-teal' : 'text-[26px] md:text-[30px]')}>
                 {q.text}
               </p>
             )}
             {q.latin && <p className={'font-display font-bold ' + (q.text ? 'text-lg' : 'text-2xl md:text-3xl py-4')}>{q.latin}</p>}
-            {q.gameType !== 'tebak_arti' && (
+            {q.gameType !== 'tebak_arti' && q.gameType !== 'asmaul_husna' && (
             <div className="flex flex-wrap justify-center gap-1.5 mt-3 text-[11px] font-bold text-muted">
               {q.gameType !== 'tebak_surat' && <span className="px-2 py-1 rounded-lg bg-bg">{q.surahName}</span>}
               {q.gameType !== 'tebak_juz' && <span className="px-2 py-1 rounded-lg bg-bg">Juz {q.juz}</span>}
@@ -222,6 +239,7 @@ export default function GamePlay() {
                     <button
                       key={c.k}
                       onClick={() => {
+                        sfx.tap();
                         setAvail((x) => x.filter((_, j) => j !== idx));
                         setChosen((x) => [...x, c]);
                       }}

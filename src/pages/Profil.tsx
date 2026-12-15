@@ -5,13 +5,16 @@ import { APP_VERSION, waLink } from '../lib/support';
 import Icon from '../components/Icon';
 import { Page, PageHeader } from '../components/ui';
 import { fetchSurah, fetchSurahList } from '../lib/quran';
-import { dayKey, exportData, importData, levelOf, setProfile, setState, streakOf, useStore } from '../lib/store';
+import { dayKey, exportData, importData, levelOf, setProfile, setState, streakOf, useProfiles, useStore } from '../lib/store';
+import { ProfileSheet } from '../components/ProfileSwitch';
 import { LocationSheet } from './Sholat';
 
 export default function Profil() {
   const s = useStore((x) => x);
   const p = s.profile;
   const [loc, setLoc] = useState(false);
+  const [ps, setPs] = useState(false);
+  const pf = useProfiles();
   const [dl, setDl] = useState<{ n: number; err: number } | null>(null);
   const lv = levelOf(s.xp);
   const ins = useInstall();
@@ -58,6 +61,15 @@ export default function Profil() {
 
       <div className="grid md:grid-cols-2 gap-4">
         <section className="card p-5 flex flex-col gap-4">
+          <div className="flex items-center justify-between gap-3">
+            <span>
+              <span className="block text-sm font-extrabold">Profil pengguna</span>
+              <span className="block text-xs font-semibold text-muted">{pf.list.length} profil di HP ini · aktif: {p.name || 'Tanpa nama'}</span>
+            </span>
+            <button className="btn-ghost" onClick={() => setPs(true)}>
+              Ganti / tambah
+            </button>
+          </div>
           <label className="text-sm font-extrabold">
             Nama panggilan
             <input value={p.name} onChange={(e) => setProfile({ name: e.target.value.slice(0, 24) })} placeholder="Contoh: Agus" className="block w-full mt-1.5 min-h-[46px] px-3 rounded-xl border border-line bg-bg text-ink font-semibold" />
@@ -81,6 +93,20 @@ export default function Profil() {
               Ganti
             </button>
           </div>
+          <div className="flex items-center justify-between gap-3">
+            <span>
+              <span className="block text-sm font-extrabold">Bunyi & ucapan</span>
+              <span className="block text-xs font-semibold text-muted">Bunyi saat memilih, benar, atau salah</span>
+            </span>
+            <button role="switch" aria-checked={p.sound !== false} aria-label="Bunyi" onClick={() => setProfile({ sound: p.sound === false })} className={'w-14 h-8 rounded-full p-1 transition ' + (p.sound !== false ? 'bg-teal' : 'bg-line')}>
+              <span className={'block w-6 h-6 rounded-full bg-white transition ' + (p.sound !== false ? 'translate-x-6' : '')} />
+            </button>
+          </div>
+          <label className="text-sm font-extrabold">
+            Nomor WA guru / orang tua <span className="font-semibold text-muted">(opsional)</span>
+            <input type="tel" inputMode="tel" value={p.reportWa ?? ''} onChange={(e) => setProfile({ reportWa: e.target.value.slice(0, 20) })} placeholder="08xxxxxxxxxx" className="block w-full mt-1.5 min-h-[46px] px-3 rounded-xl border border-line bg-bg text-ink font-semibold" />
+            <span className="block text-[11px] font-semibold text-muted mt-1">Laporan setoran langsung terkirim ke nomor ini. Kosongkan untuk memilih kontak sendiri.</span>
+          </label>
           <div className="flex items-center justify-between gap-3">
             <span className="text-sm font-extrabold">Mode gelap</span>
             <button role="switch" aria-checked={p.dark} aria-label="Mode gelap" onClick={() => setProfile({ dark: !p.dark })} className={'w-14 h-8 rounded-full p-1 transition ' + (p.dark ? 'bg-teal' : 'bg-line')}>
@@ -190,6 +216,7 @@ export default function Profil() {
         <p className="mt-1">versi {APP_VERSION} · by: agustriian</p>
       </footer>
       <LocationSheet open={loc} onClose={() => setLoc(false)} />
+      <ProfileSheet open={ps} onClose={() => setPs(false)} />
     </Page>
   );
 }

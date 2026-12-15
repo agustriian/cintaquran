@@ -8,6 +8,10 @@ import { useNow, useSurah } from '../lib/hooks';
 import { arabicWords, ayahAudio, normalizeArabic } from '../lib/quran';
 import { createRecognizer, matchWords, speechSupported, type Matcher, type WordState } from '../lib/speech';
 import { addXp, getState, setHafal, setProfile, setState, useStore } from '../lib/store';
+import { feedbackBenar, feedbackSalah, hasilPesan, sfx } from '../lib/feedback';
+import { shareAchievement } from '../lib/sharecard';
+import { sendReport } from '../lib/report';
+import { JUZ30 } from '../lib/quran';
 
 type Mode = 'hidden' | 'awal' | 'samar';
 
@@ -86,6 +90,7 @@ export default function SetorRun() {
   const [err, setErr] = useState<string | null>(null);
   const [startAt] = useState(() => Date.now());
   const [finished, setFinished] = useState(false);
+  const [newHafal, setNewHafal] = useState(false);
   const recRef = useRef<ReturnType<typeof createRecognizer>>(null);
   const audio = useRef<HTMLAudioElement>(null);
   const now = useNow(1000);
@@ -127,6 +132,22 @@ export default function SetorRun() {
     return () => rec?.stop();
   }, [words]);
 
+  // umpan balik tiap satu ayat selesai dibaca
+  const lastPtr = useRef(0);
+  useEffect(() => {
+    const prev = lastPtr.current;
+    lastPtr.current = ptr;
+    if (ptr <= prev || !words.length) return;
+    const doneAyah = words[ptr - 1]?.ayah;
+    const nextAyah = words[ptr]?.ayah;
+    if (doneAyah === undefined || doneAyah === nextAyah) return;
+    const idx = words.map((w, i) => [w, i] as const).filter(([w]) => w.ayah === doneAyah).map(([, i]) => i);
+    const bad = idx.some((i) => st[i] === 'skip' || st[i] === 'wrong');
+    if (bad) feedbackSalah('Ketuk kata merah untuk mendengar bacaan yang benar.');
+    else if (ptr < words.length) feedbackBenar();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ptr]);
+
   useEffect(() => {
     if (words.length && ptr >= words.length && !finished) {
       recRef.current?.stop();
@@ -141,9 +162,11 @@ export default function SetorRun() {
   const wrong = st.filter((s) => s === 'wrong').length;
   const peek = st.filter((s) => s === 'peek').length;
   const ayatCount = to - from + 1;
+  const lancar = words.length ? Math.round((ok / words.length) * 100) : 0;
   useEffect(() => {
     if (!finished || saved.current || !data) return;
     saved.current = true;
+    sfx.selesai();
     const mistakes = skip + wrong;
     const xp = ayatCount * 5 + (mistakes === 0 ? 10 : 0);
     addXp(xp, ayatCount);
@@ -151,6 +174,7 @@ export default function SetorRun() {
     const reachedEnd = Math.max(prev?.ayahDone ?? 0, to) >= data.jumlahAyat;
     const status = reachedEnd ? (prev?.status === 'hafal' && mistakes === 0 ? 'lancar' : prev?.status === 'lancar' ? 'lancar' : 'hafal') : 'sedang';
     setHafal(surah, { status, ayahDone: Math.max(prev?.ayahDone ?? 0, to), lastReview: new Date().toISOString(), mistakes: mistakes + peek });
+    if (reachedEnd && prev?.status !== 'hafal' && prev?.status !== 'lancar') setNewHafal(true);
     const nextFrom = to >= data.jumlahAyat ? null : to + 1;
     setState((s) => ({
       ...s,
@@ -287,10 +311,31 @@ export default function SetorRun() {
               <div className="flex justify-center mb-2">
                 <Icon name={skip + wrong === 0 ? 'trophy' : 'check'} size={56} />
               </div>
-              <p className="font-display text-2xl font-bold">{skip + wrong === 0 ? 'MasyaAllah, lancar!' : 'Setoran selesai'}</p>
-              <p className="text-sm text-muted font-semibold mt-1">
-                {ayatCount} ayat · +{ayatCount * 5 + (skip + wrong === 0 ? 10 : 0)} XP
+              <p className="font-display text-2xl font-bold">{hasilPesan(lancar).title}</p>
+              <p className="text-sm text-muted font-semibold mt-1">{hasilPesan(lancar).sub}</p>
+              <p className="text-sm font-extrabold mt-2">
+                Kelancaran {lancar}% · {ayatCount} ayat · +{ayatCount * 5 + (skip + wrong === 0 ? 10 : 0)} XP
               </p>
+              <div className="flex flex-col gap-2 mt-4">
+                <button className="btn bg-[#25D366] text-white min-h-[48px]" onClick={() => sendReport({ surahName: data.namaLatin, surah, from, to, lancar, salah: skip + wrong, intip: peek, seconds: Math.round((Date.now() - startAt) / 1000) })}>
+                  Kirim laporan setoran ke WA (guru / orang tua)
+                </button>
+                {newHafal && (
+                  <button
+                    className="btn-teal min-h-[48px]"
+                    onClick={() => {
+                      const all30 = JUZ30.every((n) => ['hafal', 'lancar'].includes(getState().hafalan[n]?.status ?? ''));
+                      shareAchievement(
+                        all30
+                          ? { kicker: 'Prestasi hafalan', title: 'Hafal Juz 30!', arab: 'جُزْءُ عَمَّ', sub: 'Alhamdulillah, seluruh surat Juz 30 sudah dihafal. Semoga Allah jaga dan berkahi.', name: getState().profile.name }
+                          : { kicker: 'Prestasi hafalan', title: `Hafal Surat ${data.namaLatin}`, arab: data.nama, sub: `Alhamdulillah, ${data.jumlahAyat} ayat sudah dihafal. Semoga menjadi cahaya di dunia dan akhirat.`, name: getState().profile.name },
+                      );
+                    }}
+                  >
+                    Bagikan kartu prestasi: hafal {data.namaLatin}
+                  </button>
+                )}
+              </div>
               <div className="flex flex-wrap gap-2 justify-center mt-4">
                 <button
                   className="btn-ghost"

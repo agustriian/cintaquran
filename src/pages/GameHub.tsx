@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { sfx } from '../lib/feedback';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import Icon from '../components/Icon';
 import { Page, PageHeader } from '../components/ui';
@@ -30,7 +31,7 @@ export default function GameHub() {
         <>
           <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
             {GAME_TYPES.map((x) => (
-              <button key={x.id} onClick={() => setType(x.id)} className={'text-left rounded-[22px] p-4 min-h-[120px] flex flex-col justify-between gap-2 transition hover:-translate-y-0.5 ' + x.tint}>
+              <button key={x.id} onClick={() => { sfx.tap(); if (x.id === 'asmaul_husna') nav('/main/play', { state: { type: x.id, scope: { kind: 'random' } } }); else setType(x.id); }} className={'text-left rounded-[22px] p-4 min-h-[120px] flex flex-col justify-between gap-2 transition hover:-translate-y-0.5 ' + x.tint}>
                 <Icon name={x.icon} size={40} />
                 <span>
                   <span className="block font-display text-[17px] font-bold leading-tight">{x.name}</span>
