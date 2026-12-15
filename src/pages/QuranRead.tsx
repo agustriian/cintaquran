@@ -177,6 +177,10 @@ export default function QuranRead() {
                     <Icon name="mic" size={22} />
                     Setor
                   </Link>
+                  <Link to={`/dengar?surah=${data.nomor}&from=1&to=${Math.min(5, data.jumlahAyat)}`} className="btn bg-white/10 border border-white/25 text-white">
+                    <Icon name="repeat" size={22} />
+                    Ulang
+                  </Link>
                 </div>
               </section>
 

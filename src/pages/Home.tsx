@@ -3,13 +3,16 @@ import { useEffect, useMemo, useState } from 'react';
 import Icon from '../components/Icon';
 import { LogoMark } from '../components/Layout';
 import { Page } from '../components/ui';
-import { dayKey, daysSince, needReview, streakOf, useStore, setState } from '../lib/store';
+import { dayKey, daysSince, needReview, streakOf, useProfiles, useStore, setState } from '../lib/store';
+import { AVA, initial, ProfileSheet } from '../components/ProfileSwitch';
 import { fmtTime, hijriToday, nextPrayer } from '../lib/prayer';
 import { useNow, useSurahList } from '../lib/hooks';
 import { fetchSurah } from '../lib/quran';
 import { shareAyatCard } from '../lib/sharecard';
 import { waLink } from '../lib/support';
 import { ramadhanInfo } from './Ramadhan';
+import { LocationSheet } from './Sholat';
+import { requestDeviceLocation } from '../lib/location';
 
 const DAILY_REFS: [number, number][] = [
   [94, 6], [13, 28], [3, 139], [29, 69], [94, 5], [65, 3], [39, 53], [2, 286], [20, 114], [2, 152], [93, 5], [8, 46],
@@ -93,6 +96,20 @@ export default function Home() {
   const dzikirSub = dz?.[dzKey]?.length ? `${dz[dzKey].length}/19 dzikir ${dzKey}` : `Dzikir ${dzKey} & doa harian`;
   const dateStr = now.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
+  const [loc, setLoc] = useState(false);
+  const [psOpen, setPsOpen] = useState(false);
+  const pf = useProfiles();
+  const [locBusy, setLocBusy] = useState(false);
+  const locate = async () => {
+    setLocBusy(true);
+    try {
+      await requestDeviceLocation();
+    } catch {
+      setLoc(true);
+    }
+    setLocBusy(false);
+  };
+
   const markPrev = () =>
     prev &&
     setState((x) => ({ ...x, sholat: { ...x.sholat, [dk]: { ...(x.sholat[dk] || {}), [prev.key]: true } } }));
@@ -116,7 +133,12 @@ export default function Home() {
               </svg>
             </Link>
           </div>
-          <p className="mt-5 md:mt-3 text-[13px] font-semibold text-white/70">
+          <button onClick={() => setPsOpen(true)} className="mt-4 inline-flex items-center gap-2 h-10 pl-1 pr-3 rounded-full bg-white/10 border border-white/15 text-sm font-bold" aria-label="Ganti profil pengguna">
+            <span className={'w-8 h-8 rounded-full text-white font-display font-bold flex items-center justify-center ' + AVA[(pf.list.find((x) => x.id === pf.active)?.color ?? 0) % AVA.length]}>{initial(p.name || 'P')}</span>
+            {p.name || 'Profil'}
+            {pf.list.length > 1 ? ` · ${pf.list.length} profil` : ''} ▾
+          </button>
+          <p className="mt-3 text-[13px] font-semibold text-white/70">
             {dateStr} · {hijriToday(now)}
           </p>
           <h1 className="font-display text-[26px] md:text-3xl font-bold leading-tight mt-0.5 mb-4">Assalamu'alaikum{p.name ? `, ${p.name}` : ''}</h1>
@@ -132,7 +154,10 @@ export default function Home() {
             })}
           </Link>
           <p className="mt-2.5 text-[13px] font-bold">
-            {np.name} dalam <span className="text-[#FFB49E]">{left}</span> · {p.city}
+            {np.name} dalam <span className="text-[#FFB49E]">{left}</span> ·{' '}
+            <button onClick={() => setLoc(true)} className="underline underline-offset-2 decoration-white/40" aria-label={`Lokasi jadwal sholat: ${p.city}. Ketuk untuk ganti`}>
+              {p.city}
+            </button>
             {prev && !prevDone && (
               <>
                 {' · '}
@@ -143,6 +168,17 @@ export default function Home() {
             )}
             {prev && prevDone && <span className="text-white/70"> · {prev.name} sudah ditandai</span>}
           </p>
+          {!p.locMode && (
+            <div className="mt-3 rounded-2xl bg-white/10 p-3 flex flex-wrap items-center gap-2">
+              <p className="text-[13px] font-bold flex-1 min-w-[200px]">Jadwal sholat masih untuk {p.city}. Sesuaikan dengan kotamu?</p>
+              <button onClick={locate} disabled={locBusy} className="h-10 px-3.5 rounded-xl bg-coral text-white text-[13px] font-extrabold">
+                {locBusy ? 'Mencari…' : 'Pakai lokasi HP'}
+              </button>
+              <button onClick={() => setLoc(true)} className="h-10 px-3.5 rounded-xl bg-white/15 text-[13px] font-extrabold">
+                Pilih kota
+              </button>
+            </div>
+          )}
         </div>
       </header>
 
@@ -216,11 +252,15 @@ export default function Home() {
               <Tile to="/quran" icon="quran" tint="bg-teal-soft" label="Al-Qur'an" sub="Baca & tafsir" />
               <Tile to="/setor?mode=hafal" icon="layers" tint="bg-sky-soft" label="Hafalkan" sub="Hafalan terpandu" />
               <Tile to="/hafalanku" icon="trophy" tint="bg-sun-soft" label="Hafalanku" sub={`${hafalCount} surat hafal`} />
-              <Tile to="/main" icon="game" tint="bg-lilac-soft" label="Main" sub="7 permainan" />
+              <Tile to="/main" icon="game" tint="bg-lilac-soft" label="Main" sub="9 permainan" />
               <Tile to="/dzikir" icon="tasbih" tint="bg-coral-soft" label="Dzikir & Doa" sub={dzikirSub} />
               <Tile to="/tasbih" icon="repeat" tint="bg-rose-soft" label="Tasbih" sub="Penghitung dzikir" />
               <Tile to="/sholat" icon="mosque" tint="bg-teal-soft" label="Jadwal Sholat" sub={p.city} />
               <Tile to="/kiblat" icon="compass" tint="bg-sky-soft" label="Kiblat" sub="Arah kiblat" />
+              <Tile to="/dengar" icon="repeat" tint="bg-coral-soft" label="Dengar & Ulang" sub="Murottal berulang" />
+              <Tile to="/tilawah" icon="book2" tint="bg-sun-soft" label="Tilawah" sub={`${s.tilawah?.[dk]?.length ?? 0}/${p.tilawahTarget ?? 4} halaman hari ini`} />
+              <Tile to="/asmaul-husna" icon="star" tint="bg-teal-soft" label="Asmaul Husna" sub="99 nama Allah" />
+              <Tile to="/cari" icon="search" tint="bg-lilac-soft" label="Cari Ayat" sub="Kata, nomor, Arab" />
             </div>
           </section>
 
@@ -275,6 +315,8 @@ export default function Home() {
           </div>
         </div>
       </Page>
+      <LocationSheet open={loc} onClose={() => setLoc(false)} />
+      <ProfileSheet open={psOpen} onClose={() => setPsOpen(false)} />
     </div>
   );
 }

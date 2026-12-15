@@ -1,29 +1,13 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import Icon from '../components/Icon';
 import { Sheet } from '../components/ui';
-import { ayahEnd, basmalahWords, fetchPage, pageOf, surahArabic, SURAH_LATIN as SURAH_NAMES, TIKRAR_BLOCKS, TOTAL_PAGES, type MushafPageData, type PageAyah } from '../lib/mushaf';
+import MushafPage, { type Decorate } from '../components/MushafPage';
+import { ayahEnd, fetchPage, pageOf, surahArabic, SURAH_LATIN as SURAH_NAMES, TOTAL_PAGES, type PageAyah } from '../lib/mushaf';
 import { QORI, ayahAudioAsync, fetchSurah, fetchTafsir, qoriName } from '../lib/quran';
 import { shareAyatCard } from '../lib/sharecard';
-import { setProfile, setState, useStore } from '../lib/store';
-
-function usePage(n: number) {
-  const [data, setData] = useState<MushafPageData | null>(null);
-  const [err, setErr] = useState(false);
-  const [k, setK] = useState(0);
-  useEffect(() => {
-    let alive = true;
-    setData(null);
-    setErr(false);
-    fetchPage(n)
-      .then((d) => alive && setData(d))
-      .catch(() => alive && setErr(true));
-    return () => {
-      alive = false;
-    };
-  }, [n, k]);
-  return { data, err, retry: () => setK((x) => x + 1) };
-}
+import { recordPageRead, setProfile, setState, useStore } from '../lib/store';
+import { sfx, toast } from '../lib/feedback';
 
 function useWide() {
   const q = '(min-width: 1180px)';
@@ -36,9 +20,6 @@ function useWide() {
   }, []);
   return w;
 }
-
-let fontReady: Promise<unknown> | null = null;
-const loadFont = () => (fontReady ??= document.fonts ? document.fonts.load('20px "KFGQPC Hafs"').catch(() => null) : Promise.resolve());
 
 /** /mushaf/surah/:s?ayat= → buka halaman tempat ayat itu berada. */
 export function MushafGo() {
@@ -54,259 +35,6 @@ export function MushafGo() {
   if (err) return <Navigate to={`/quran/${surah}`} replace />;
   if (page) return <Navigate to={`/mushaf/${page}?hl=${surah}:${params.get('ayat') || 1}`} replace />;
   return <div className="min-h-screen flex items-center justify-center text-sm text-muted">Membuka mushaf…</div>;
-}
-
-const LINE_H = 1.95; // tinggi baris (× ukuran huruf)
-const MIN_GAP = 0.16; // jarak minimal antarkata (em)
-const BASE_FS = 20; // ukuran ukur
-const MAX_FS = 34;
-const REF_EM = 19; // lebar baris penuh standar (em)
-
-/** Bagi ayat di halaman jadi 4 blok (ala Tikrar), batas blok selalu di akhir ayat. */
-function tikrarGroups(d: MushafPageData): Map<string, number> | null {
-  const counts: [string, number][] = [];
-  d.lines.forEach((l) => {
-    if (l.type !== 'text') return;
-    l.segs.forEach((s) => {
-      const last = counts[counts.length - 1];
-      if (last && last[0] === s.key) last[1] += s.words.length;
-      else counts.push([s.key, s.words.length]);
-    });
-  });
-  if (counts.length < 2) return null;
-  const total = counts.reduce((a, c) => a + c[1], 0);
-  const cum: number[] = [];
-  counts.reduce((a, c, i) => (cum[i] = a + c[1]), 0);
-  const cuts: number[] = [];
-  for (let b = 1; b < 4; b++) {
-    const target = (total * b) / 4;
-    let best = -1;
-    let dist = Infinity;
-    for (let i = 0; i < counts.length - 1; i++) {
-      if (cuts.length && i <= cuts[cuts.length - 1]) continue;
-      const dd = Math.abs(cum[i] - target);
-      if (dd < dist) {
-        dist = dd;
-        best = i;
-      }
-    }
-    if (best >= 0) cuts.push(best);
-  }
-  const m = new Map<string, number>();
-  let g = 0;
-  counts.forEach(([k], i) => {
-    m.set(k, g);
-    if (cuts.includes(i)) g++;
-  });
-  return m;
-}
-
-type Band = { top: number; left: number; width: number; height: number; g: number };
-
-function MushafPage({
-  page, sel, playing, hide, revealed, tikrar, onTap, onGroups,
-}: {
-  page: number; sel: string | null; playing: string | null; hide: boolean; revealed: Set<string>; tikrar: boolean;
-  onTap: (a: PageAyah) => void; onGroups?: (p: number, g: Map<string, number> | null) => void;
-}) {
-  const { data, err, retry } = usePage(page);
-  const box = useRef<HTMLDivElement>(null);
-  const linesRef = useRef<HTMLDivElement>(null);
-  const natural = useRef<{ w: number; n: number }[] | null>(null);
-  const [fs, setFs] = useState<number | null>(null);
-  const [width, setWidth] = useState(0);
-  const [bands, setBands] = useState<Band[]>([]);
-  const groups = useMemo(() => (data ? tikrarGroups(data) : null), [data]);
-  const first = data?.ayahs[0];
-
-  useEffect(() => {
-    if (data) onGroups?.(page, groups);
-  }, [data, groups, page, onGroups]);
-
-  // 1) ukur lebar alami tiap baris pada ukuran BASE_FS
-  useLayoutEffect(() => {
-    natural.current = null;
-    setFs(null);
-    if (!data) return;
-    let alive = true;
-    loadFont().then(() => {
-      if (!alive || !linesRef.current) return;
-      const rows = Array.from(linesRef.current.querySelectorAll<HTMLElement>('[data-line]'));
-      natural.current = rows.map((r) => {
-        if (r.dataset.line !== 'text') return { w: 0, n: 0 };
-        const kids = Array.from(r.children) as HTMLElement[];
-        return { w: kids.reduce((a, k) => a + k.getBoundingClientRect().width, 0) / BASE_FS, n: kids.length };
-      });
-      fit();
-    });
-    return () => {
-      alive = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data]);
-
-  // 2) ukuran huruf mengikuti lebar layar
-  const fit = useCallback(() => {
-    const nat = natural.current;
-    if (!nat || !box.current) return;
-    const W = box.current.clientWidth;
-    const gap = page <= 2 ? 0.28 : MIN_GAP;
-    const widest = Math.max(...nat.map((x) => x.w + Math.max(0, x.n - 1) * gap), 1);
-    // muat lebar layar; di laptop juga muat tinggi layar supaya satu halaman utuh terlihat
-    const byHeight = Math.max(18, (window.innerHeight - 250) / (15 * LINE_H));
-    // ukuran huruf seragam di semua halaman (seperti mushaf cetak); halaman yang barisnya lebih panjang sedikit diperkecil
-    let size = Math.min(MAX_FS, byHeight, (W * 0.985) / Math.max(widest, REF_EM));
-    if (page <= 2) size = Math.min(size, W / 17);
-    setFs(size);
-    setWidth(page <= 2 ? W : Math.min(W, Math.max(widest, REF_EM) * size));
-  }, [page]);
-
-  useEffect(() => {
-    if (!box.current) return;
-    const ro = new ResizeObserver(() => fit());
-    ro.observe(box.current);
-    window.addEventListener('resize', fit);
-    return () => {
-      ro.disconnect();
-      window.removeEventListener('resize', fit);
-    };
-  }, [fit]);
-
-  // 3) blok warna Tikrar: ukur posisi kata lalu gambar pita di belakangnya
-  useLayoutEffect(() => {
-    if (!tikrar || !fs || !linesRef.current || !data) {
-      setBands([]);
-      return;
-    }
-    const root = linesRef.current.getBoundingClientRect();
-    const out: Band[] = [];
-    const rows = Array.from(linesRef.current.querySelectorAll<HTMLElement>('[data-line]'));
-    rows.forEach((r, li) => {
-      const rr = r.getBoundingClientRect();
-      if (r.dataset.line !== 'text') return;
-      const kids = Array.from(r.children) as HTMLElement[];
-      let start = 0;
-      for (let i = 1; i <= kids.length; i++) {
-        const gi = (k: HTMLElement) => Number(k.dataset.g ?? (groups ? 0 : -1));
-        if (i < kids.length && gi(kids[i]) === gi(kids[start])) continue;
-        const a = kids[start].getBoundingClientRect();
-        const b = kids[i - 1].getBoundingClientRect();
-        // tepi kanan (awal baris RTL) & kiri; perluas ke tengah celah
-        const right = start === 0 ? rr.right : (a.right + kids[start - 1].getBoundingClientRect().left) / 2;
-        const left = i === kids.length ? rr.left : (b.left + kids[i].getBoundingClientRect().right) / 2;
-        let g = gi(kids[start]);
-        if (!groups) g = TIKRAR_BLOCKS.findIndex(([x, y]) => li + 1 >= x && li + 1 <= y);
-        out.push({ top: rr.top - root.top + 1, height: rr.height - 2, left: left - root.left - 2, width: right - left + 4, g });
-        start = i;
-      }
-    });
-    setBands(out);
-  }, [tikrar, fs, width, data, groups]);
-
-  const measuring = fs === null;
-  const size = fs ?? BASE_FS;
-  const center = page <= 2;
-  const nat = natural.current;
-  const widest = nat ? Math.max(...nat.map((x) => x.w + Math.max(0, x.n - 1) * MIN_GAP)) : 0;
-
-  return (
-    <article aria-label={`Halaman ${page}`} className="mushaf-paper relative flex-1 min-w-0 max-w-[600px] mx-auto w-full rounded-[18px] p-2 md:p-3">
-      <div className="mushaf-frame rounded-[12px] px-3 md:px-6 pt-2.5 pb-2 flex flex-col">
-        <div dir="ltr" className="flex items-center justify-between text-[12px] md:text-[13px] font-extrabold text-teal mb-1 px-1">
-          <span>Juz {data?.juz ?? '…'}</span>
-          <span className="text-muted">{page}</span>
-          <span className="truncate">{first ? `${first.surah}. ${first.surahLatin}` : ''}</span>
-        </div>
-
-        <div ref={box} className="w-full">
-          {err && (
-            <div className="flex flex-col items-center justify-center text-center gap-3 py-24">
-              <p className="text-sm font-bold">Halaman belum bisa dimuat.</p>
-              <p className="text-xs text-muted">Periksa internet. Halaman yang pernah dibuka tersimpan untuk offline.</p>
-              <button className="btn-teal" onClick={retry}>
-                Coba lagi
-              </button>
-            </div>
-          )}
-          {!data && !err && (
-            <div className="flex flex-col gap-[18px] py-4" aria-hidden>
-              {Array.from({ length: 15 }, (_, i) => (
-                <div key={i} className="h-[16px] rounded-full bg-line/70 animate-pulse" />
-              ))}
-            </div>
-          )}
-          {data && (
-            <div
-              ref={linesRef}
-              dir="rtl"
-              lang="ar"
-              className="mushaf-lines font-hafs text-ink"
-              style={{ fontSize: size, width: measuring ? 'max-content' : width || '100%', visibility: measuring ? 'hidden' : 'visible', position: measuring ? 'absolute' : 'relative' }}
-            >
-              {bands.map((b, i) => (
-                <div key={i} className={`tk-band tk-${b.g}`} style={{ top: b.top, left: b.left, width: b.width, height: b.height }} />
-              ))}
-              {data.lines.map((l, li) => {
-                const h = { height: `${LINE_H}em` };
-                if (l.type === 'header')
-                  return (
-                    <div key={li} data-line="header" className="mushaf-line" style={h}>
-                      <div className="surah-head">
-                        <span className="text-[0.92em] text-teal-deep dark:text-ink">سُورَةُ {surahArabic(l.surah)}</span>
-                      </div>
-                    </div>
-                  );
-                if (l.type === 'basmalah')
-                  return (
-                    <div key={li} data-line="basmalah" className="mushaf-line center" style={h}>
-                      {basmalahWords().map((w, i) => (
-                        <span key={i}>{w}</span>
-                      ))}
-                    </div>
-                  );
-                const lineNat = nat?.[li];
-                const full = !center && (!lineNat || lineNat.w + (lineNat.n - 1) * MIN_GAP > Math.max(widest, REF_EM) * 0.45);
-                return (
-                  <div key={li} data-line="text" className={'mushaf-line ' + (measuring ? '' : full ? 'justify' : 'center')} style={h}>
-                    {l.segs.flatMap((s, si) => {
-                      const a = data.ayahs.find((x) => x.key === s.key)!;
-                      const hidden = hide && !revealed.has(s.key);
-                      const st = playing === s.key ? ' play' : sel === s.key ? ' sel' : '';
-                      const g = groups?.get(s.key);
-                      const tap = () => onTap(a);
-                      const els = s.words.map((w, wi) => (
-                        <span key={`${si}-${wi}`} data-g={g} className={'mw' + st + (hidden ? ' mushaf-hidden' : '')} onClick={tap}>
-                          {w}
-                        </span>
-                      ));
-                      if (s.end)
-                        els.push(
-                          <span
-                            key={`${si}-e`}
-                            data-g={g}
-                            role="button"
-                            tabIndex={0}
-                            aria-label={`Ayat ${s.ayah} surat ${a.surahLatin}`}
-                            className={'mw mw-end' + st}
-                            onClick={tap}
-                            onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && tap()}
-                          >
-                            {ayahEnd(s.ayah)}
-                          </span>,
-                        );
-                      return els;
-                    })}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        <div className="text-center text-xs font-bold text-muted mt-1">{page}</div>
-      </div>
-    </article>
-  );
 }
 
 export default function Mushaf() {
@@ -357,6 +85,22 @@ export default function Mushaf() {
     setRevealed(new Set());
     setBlockPlay(null);
     window.scrollTo({ top: 0 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page, step]);
+
+  // tilawah: halaman dianggap dibaca setelah terbuka 20 detik
+  useEffect(() => {
+    const t = setTimeout(() => {
+      let khatam = false;
+      pages.forEach((pg) => {
+        if (recordPageRead(pg) === 'khatam') khatam = true;
+      });
+      if (khatam) {
+        sfx.selesai();
+        toast('Alhamdulillah, khatam Al-Qur’an!', 'ok', 'Semoga Allah terima tilawahmu. Bagikan kartu khatam di menu Tilawah.');
+      }
+    }, 20000);
+    return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, step]);
 
@@ -497,6 +241,12 @@ export default function Mushaf() {
   };
 
   const selKey = sel ? sel.key : hl;
+  const decorate: Decorate = (w, seg, data) => {
+    const a = data.ayahs.find((x) => x.key === seg.key)!;
+    const hidden = hide && !revealed.has(seg.key) && w !== null;
+    const st = playing === seg.key ? ' play' : selKey === seg.key ? ' sel' : '';
+    return { cls: st + (hidden ? ' mushaf-hidden' : ''), onTap: () => onTap(a), label: w ? undefined : `Ayat ${seg.ayah} surat ${a.surahLatin}` };
+  };
 
   return (
     <div className="min-h-screen bg-[#EFE9DA] dark:bg-bg pb-28" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
@@ -566,7 +316,7 @@ export default function Mushaf() {
       <main className="max-w-[1320px] mx-auto px-2 md:px-6 pt-3">
         <div dir="rtl" className="flex gap-4 items-start">
           {pages.map((p) => (
-            <MushafPage key={p} page={p} sel={selKey} playing={playing} hide={hide} revealed={revealed} tikrar={tikrar} onTap={onTap} onGroups={onGroups} />
+            <MushafPage key={p} page={p} decorate={decorate} tikrar={tikrar} onGroups={onGroups} />
           ))}
         </div>
       </main>
@@ -714,7 +464,7 @@ function JumpSheet({ open, onClose, page }: { open: boolean; onClose: () => void
           </button>
         ))}
       </div>
-      <p className="text-[11px] text-muted mt-3 leading-snug">Mushaf Madinah 15 baris (rasm Utsmani, Hafs). Teks & font: King Fahd Complex (KFGQPC), data quran-text (CC BY 4.0).</p>
+      <p className="text-[11px] text-muted mt-3 leading-snug">Mushaf Madinah 15 baris, tata letak cetakan 1405 H (Hafs). Font mushaf: King Fahd Complex (KFGQPC). Data letak: Quran.com via mushaf-layout; nama surat: quran-text (CC BY 4.0).</p>
     </Sheet>
   );
 }

@@ -26,10 +26,19 @@ export interface State {
     dark: boolean;
     readMode: 'mushaf' | 'ayat';
     tikrar?: boolean; // blok warna 4 bagian di mushaf
+    setorView?: 'mushaf' | 'ayat'; // tampilan setor hafalan
+    prov?: string; // provinsi lokasi sholat
+    locMode?: 'auto' | 'manual'; // auto = ikuti GPS HP; belum diisi = belum pernah memilih
+    locAt?: number;
+    sound?: boolean; // bunyi umpan balik (default nyala)
+    reportWa?: string; // nomor WA guru/orang tua untuk laporan setoran
+    tilawahTarget?: number; // target halaman mushaf per hari
   };
   xp: number;
   days: Record<string, { ayat: number; xp: number; udzur?: boolean }>;
   lastRead: { surah: number; ayah: number; name: string; page?: number } | null;
+  tilawah?: Record<string, number[]>; // halaman mushaf yang dibaca per hari
+  khatam?: { pages: number[]; count: number; startedAt: string; doneAt?: string };
   bookmarks: { surah: number; ayah: number; name: string }[];
   hafalan: Record<number, HafalItem>;
   sholat: Record<string, Record<string, boolean>>;
@@ -67,6 +76,36 @@ export interface RamadhanYear {
 
 const KEY = 'cintaquran_v2';
 
+// ---------- banyak profil di satu HP (keluarga / murid TPQ) ----------
+export interface ProfileMeta {
+  id: string;
+  name: string;
+  color: number;
+}
+interface ProfilesFile {
+  active: string;
+  list: ProfileMeta[];
+}
+const PKEY = 'cintaquran_profiles';
+const keyOf = (id: string) => (id === 'p1' ? KEY : `${KEY}_${id}`);
+function loadProfiles(): ProfilesFile {
+  try {
+    const j = JSON.parse(localStorage.getItem(PKEY) || 'null');
+    if (j?.list?.length && j.active) return j;
+  } catch {
+    /* abaikan */
+  }
+  let name = 'Profil 1';
+  try {
+    name = JSON.parse(localStorage.getItem(KEY) || '{}')?.profile?.name || name;
+  } catch {
+    /* abaikan */
+  }
+  return { active: 'p1', list: [{ id: 'p1', name, color: 0 }] };
+}
+let profiles: ProfilesFile = typeof localStorage !== 'undefined' ? loadProfiles() : { active: 'p1', list: [{ id: 'p1', name: 'Profil 1', color: 0 }] };
+let curKey = keyOf(profiles.active);
+
 const DEFAULT: State = {
   profile: {
     name: '',
@@ -97,7 +136,7 @@ const DEFAULT: State = {
 
 function load(): State {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = localStorage.getItem(curKey);
     if (!raw) {
       // Bawa tema dari versi lama kalau ada
       const oldTheme = localStorage.getItem('cintaquran_theme');
@@ -120,10 +159,72 @@ export function getState() {
 export function setState(fn: (s: State) => State) {
   state = fn(state);
   try {
-    localStorage.setItem(KEY, JSON.stringify(state));
+    localStorage.setItem(curKey, JSON.stringify(state));
   } catch {
     /* penyimpanan penuh / diblokir: tetap jalan di memori */
   }
+  listeners.forEach((l) => l());
+}
+
+function saveProfiles() {
+  try {
+    localStorage.setItem(PKEY, JSON.stringify(profiles));
+  } catch {
+    /* abaikan */
+  }
+}
+
+export const getProfiles = () => profiles;
+export function useProfiles() {
+  return useSyncExternalStore(
+    (cb) => {
+      listeners.add(cb);
+      return () => listeners.delete(cb);
+    },
+    () => profiles,
+  );
+}
+
+/** Pengaturan perangkat yang ikut dibawa ke profil baru. */
+const DEVICE_KEYS = ['city', 'prov', 'lat', 'lng', 'tz', 'locMode', 'locAt', 'dark', 'qori', 'sound', 'arabicSize', 'readMode', 'setorView'] as const;
+
+export function switchProfile(id: string) {
+  if (id === profiles.active || !profiles.list.some((p) => p.id === id)) return;
+  profiles = { ...profiles, active: id };
+  saveProfiles();
+  curKey = keyOf(id);
+  state = load();
+  listeners.forEach((l) => l());
+}
+
+export function addProfile(name: string) {
+  const id = 'p' + Date.now().toString(36);
+  const dev: Record<string, unknown> = {};
+  DEVICE_KEYS.forEach((k) => (dev[k] = state.profile[k]));
+  const fresh: State = { ...DEFAULT, profile: { ...DEFAULT.profile, ...dev, name } as State['profile'] };
+  try {
+    localStorage.setItem(keyOf(id), JSON.stringify(fresh));
+  } catch {
+    /* abaikan */
+  }
+  profiles = { ...profiles, list: [...profiles.list, { id, name, color: profiles.list.length % 6 }] };
+  saveProfiles();
+  switchProfile(id);
+}
+
+export function deleteProfile(id: string) {
+  if (profiles.list.length <= 1) return;
+  try {
+    localStorage.removeItem(keyOf(id));
+  } catch {
+    /* abaikan */
+  }
+  const list = profiles.list.filter((p) => p.id !== id);
+  const active = profiles.active === id ? list[0].id : profiles.active;
+  profiles = { active, list };
+  saveProfiles();
+  curKey = keyOf(active);
+  state = load();
   listeners.forEach((l) => l());
 }
 
@@ -196,6 +297,10 @@ export function setHafal(surah: number, patch: Partial<HafalItem>) {
 
 export function setProfile(patch: Partial<State['profile']>) {
   setState((s) => ({ ...s, profile: { ...s.profile, ...patch } }));
+  if (patch.name !== undefined) {
+    profiles = { ...profiles, list: profiles.list.map((p) => (p.id === profiles.active ? { ...p, name: patch.name || 'Tanpa nama' } : p)) };
+    saveProfiles();
+  }
 }
 
 export function daysSince(iso?: string) {
@@ -235,4 +340,24 @@ export async function importData(file: File): Promise<string> {
   if (j?.app !== 'CintaQuran' || !d || typeof d !== 'object' || !d.profile) throw new Error('File bukan cadangan CintaQuran yang valid.');
   setState(() => ({ ...DEFAULT, ...d, profile: { ...DEFAULT.profile, ...d.profile } } as State));
   return `Berhasil dipulihkan: ${d.xp ?? 0} XP, ${Object.keys(d.hafalan ?? {}).length} surat di Hafalanku.`;
+}
+
+// ---------- tilawah & khatam ----------
+/** Catat halaman mushaf yang dibaca hari ini (dipanggil setelah halaman dibuka beberapa detik). */
+export function recordPageRead(page: number): 'khatam' | null {
+  const k = dayKey();
+  let res: 'khatam' | null = null;
+  setState((s) => {
+    const today = s.tilawah?.[k] ?? [];
+    const kh = s.khatam ?? { pages: [], count: 0, startedAt: new Date().toISOString() };
+    const already = today.includes(page) && kh.pages.includes(page);
+    if (already) return s;
+    let khatam = kh.pages.includes(page) ? kh : { ...kh, pages: [...kh.pages, page] };
+    if (khatam.pages.length >= 604) {
+      res = 'khatam';
+      khatam = { pages: [], count: kh.count + 1, startedAt: new Date().toISOString(), doneAt: new Date().toISOString() };
+    }
+    return { ...s, tilawah: { ...(s.tilawah ?? {}), [k]: today.includes(page) ? today : [...today, page] }, khatam };
+  });
+  return res;
 }

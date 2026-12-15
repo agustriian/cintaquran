@@ -1,22 +1,17 @@
 # Data mushaf CintaQuran
 
-Setiap file `NNN.json` adalah satu halaman Mushaf Madinah (604 halaman, 15 baris), Hafs 'an 'Asim.
+Mushaf Madinah 15 baris, **tata letak cetakan 1405 H (KFGQPC V1)**, Hafs 'an 'Asim. Ini tata letak yang sama
+dengan mushaf cetak Madinah yang banyak beredar di Indonesia dan aplikasi seperti Quran Best: setiap halaman,
+baris, kata, kepala surat dan basmalah berada di tempat yang sama.
 
-- **Teks kata (rasm Utsmani, tanda waqaf):** dataset *quran-text* (`@quran.ws/text`), bersumber dari rilis
-  KFGQPC "UthmanicHafs v3.0". Lisensi: Creative Commons Attribution 4.0 (lihat `LICENSE-quran-text-CC-BY-4.0.txt`).
-- **Tata letak baris (kata mana di baris berapa, posisi kepala surat & basmalah):** data JSON dari
-  *quran-qcf4* oleh Mohamad Hajj Rabee, lisensi MIT. Hanya data JSON yang dipakai; font QCF4 tidak ikut.
-- **Font:** "KFGQPC HAFS Uthmanic Script" (King Fahd Glorious Quran Printing Complex), dibagikan tanpa diubah
-  sesuai lisensinya (lihat `../fonts/LICENSE-KFGQPC-HAFS.txt`).
+- **Tata letak & kata per baris:** dataset `zonetecde/mushaf-layout` (branch `v2`, folder `mushaf/QPC1`,
+  ISC), yang diambil dari data Quran.com (`v1_page` / `line_v1`, glyph `code_v1`).
+- **Font halaman (`/qpc1/pNNN.woff2`) & font basmalah (`/qpc1/QPC1BSML.ttf`):** font mushaf King Fahd Glorious
+  Qur'an Printing Complex (KFGQPC V1, "QCF_P001–604"), disalin tanpa diubah dari dataset di atas.
+  Hak cipta: King Fahad Complex. Lihat https://github.com/nuqayah/qpc-fonts untuk rujukan lisensi KFGQPC.
+- **Nama surat Arab & font Hafs** (kepala surat, lembar terjemah): dataset *quran-text* (`@quran.ws/text`,
+  CC BY 4.0, lihat `LICENSE-quran-text-CC-BY-4.0.txt`) dan font KFGQPC HAFS Uthmanic Script (`../fonts`).
 
-Format: array 15 baris. Baris `["h", s]` = kepala surat s, `["b", s]` = basmalah surat s,
-selain itu array segmen `[ "surat:ayat", kata..., nomorAyat? ]` — angka di akhir segmen = tanda akhir ayat.
-Dibuat ulang dengan `node scripts/build_mushaf.mjs <dir quran-qcf4> <dir @quran.ws/text> public/mushaf`.
-
-MIT License (quran-qcf4 JSON data) — Copyright (c) 2026 Mohamad Hajj Rabee.
-Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the Software without restriction, including without limitation
-the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to
-permit persons to whom the Software is furnished to do so, subject to the following conditions: The above copyright
-notice and this permission notice shall be included in all copies or substantial portions of the Software.
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED.
+Format `NNN.json`: array baris. `["h", s]` = kepala surat s, `["b", s]` = basmalah surat s, selain itu array
+segmen `["surat:ayat", [glyph, teks, posisi], ..., ["e", glyph]]` — `["e", …]` = tanda akhir ayat.
+Dibuat ulang dengan `node scripts/build_mushaf.mjs <dir mushaf-layout> <dir @quran.ws/text> public/mushaf`.

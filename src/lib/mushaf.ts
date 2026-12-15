@@ -1,18 +1,26 @@
-// Mushaf Madinah standar: 604 halaman, 15 baris, baris & kata persis seperti mushaf cetak.
-// Data per halaman ada di /public/mushaf (lihat public/mushaf/SOURCES.md), font KFGQPC Hafs di /public/fonts.
+// Mushaf Madinah 15 baris, tata letak cetakan 1405 H (KFGQPC V1) — sama dengan mushaf cetak
+// yang umum di Indonesia dan aplikasi Quran Best. Tiap halaman memakai font glyph KFGQPC V1 sendiri
+// (public/qpc1/pNNN.woff2), jadi bentuk huruf & letak kata persis seperti cetakan.
+// Data per halaman di public/mushaf (lihat public/mushaf/SOURCES.md).
 export const TOTAL_PAGES = 604;
 const BASE = import.meta.env.BASE_URL;
 
+export interface PageWord {
+  g: string; // glyph (font halaman)
+  t: string; // teks Utsmani (untuk pencocokan suara)
+  pos: number; // posisi kata dalam ayat (1..)
+  id: string; // "s:a:pos"
+}
 export interface Seg {
   key: string; // "2:255"
   surah: number;
   ayah: number;
-  words: string[];
-  end: boolean; // ayat selesai di baris ini (ada tanda ۝)
+  words: PageWord[];
+  end: string | null; // glyph tanda akhir ayat (jika ayat selesai di baris ini)
 }
 export type PageLine = { type: 'header'; surah: number } | { type: 'basmalah'; surah: number } | { type: 'text'; segs: Seg[] };
 
-/** Ayat yang muncul di halaman (dipakai untuk audio, aksi ayat, terakhir dibaca). */
+/** Ayat yang muncul di halaman (audio, aksi ayat, terakhir dibaca). */
 export interface PageAyah {
   key: string;
   surah: number;
@@ -22,7 +30,7 @@ export interface PageAyah {
   surahAyahs: number;
   juz: number;
   page: number;
-  text: string; // potongan ayat di halaman ini
+  text: string; // potongan ayat di halaman ini (teks Utsmani)
 }
 
 export interface MushafPageData {
@@ -35,10 +43,9 @@ export interface MushafPageData {
 interface Meta {
   pages: [number, number, number][]; // [surat, ayat, juz] awal halaman
   surahs: [string, number][]; // [nama Arab, jumlah ayat]
-  basmalah: string[];
+  bsml: string; // glyph basmalah (font QPC1BSML)
 }
 
-// nama latin dipakai untuk label (tanpa menunggu API)
 export const SURAH_LATIN = [
   'Al-Fatihah', 'Al-Baqarah', "Ali 'Imran", "An-Nisa'", "Al-Ma'idah", "Al-An'am", "Al-A'raf", 'Al-Anfal', 'At-Taubah', 'Yunus', 'Hud', 'Yusuf', "Ar-Ra'd", 'Ibrahim', 'Al-Hijr', 'An-Nahl', "Al-Isra'", 'Al-Kahf', 'Maryam', 'Taha', "Al-Anbiya'", 'Al-Hajj', "Al-Mu'minun", 'An-Nur', 'Al-Furqan', "Asy-Syu'ara'", 'An-Naml', 'Al-Qasas', "Al-'Ankabut", 'Ar-Rum', 'Luqman', 'As-Sajdah', 'Al-Ahzab', "Saba'", 'Fatir', 'Yasin', 'As-Saffat', 'Sad', 'Az-Zumar', 'Gafir', 'Fussilat', 'Asy-Syura', 'Az-Zukhruf', 'Ad-Dukhan', 'Al-Jasiyah', 'Al-Ahqaf', 'Muhammad', 'Al-Fath', 'Al-Hujurat', 'Qaf', 'Az-Zariyat', 'At-Tur', 'An-Najm', 'Al-Qamar', 'Ar-Rahman', "Al-Waqi'ah", 'Al-Hadid', 'Al-Mujadilah', 'Al-Hasyr', 'Al-Mumtahanah', 'As-Saff', "Al-Jumu'ah", 'Al-Munafiqun', 'At-Tagabun', 'At-Talaq', 'At-Tahrim', 'Al-Mulk', 'Al-Qalam', 'Al-Haqqah', "Al-Ma'arij", 'Nuh', 'Al-Jinn', 'Al-Muzzammil', 'Al-Muddassir', 'Al-Qiyamah', 'Al-Insan', 'Al-Mursalat', "An-Naba'", "An-Nazi'at", "'Abasa", 'At-Takwir', 'Al-Infitar', 'Al-Mutaffifin', 'Al-Insyiqaq', 'Al-Buruj', 'At-Tariq', "Al-A'la", 'Al-Gasyiyah', 'Al-Fajr', 'Al-Balad', 'Asy-Syams', 'Al-Lail', 'Ad-Duha', 'Al-Insyirah', 'At-Tin', "Al-'Alaq", 'Al-Qadr', 'Al-Bayyinah', 'Az-Zalzalah', "Al-'Adiyat", "Al-Qari'ah", 'At-Takasur', "Al-'Asr", 'Al-Humazah', 'Al-Fil', 'Quraisy', "Al-Ma'un", 'Al-Kausar', 'Al-Kafirun', 'An-Nasr', 'Al-Lahab', 'Al-Ikhlas', 'Al-Falaq', 'An-Nas',
 ];
@@ -61,7 +68,49 @@ export function fetchMeta(): Promise<Meta> {
   return metaP;
 }
 
-type RawLine = ['h' | 'b', number] | (string | number)[][];
+const pad = (n: number) => String(n).padStart(3, '0');
+
+// ---------- font per halaman ----------
+const fontP = new Map<number, Promise<void>>();
+export const pageFont = (p: number) => `qpc1-p${pad(p)}`;
+export function loadPageFont(p: number): Promise<void> {
+  let f = fontP.get(p);
+  if (!f) {
+    if (typeof FontFace === 'undefined') return Promise.resolve();
+    const ff = new FontFace(pageFont(p), `url(${BASE}qpc1/p${pad(p)}.woff2) format('woff2')`, { display: 'block' });
+    f = ff
+      .load()
+      .then((x) => {
+        document.fonts.add(x);
+      })
+      .catch((e) => {
+        fontP.delete(p);
+        throw e;
+      });
+    fontP.set(p, f);
+  }
+  return f;
+}
+let bsmlP: Promise<void> | null = null;
+export function loadBasmalahFont(): Promise<void> {
+  if (!bsmlP) {
+    if (typeof FontFace === 'undefined') return Promise.resolve();
+    const ff = new FontFace('qpc1-bsml', `url(${BASE}qpc1/QPC1BSML.ttf) format('truetype')`, { display: 'block' });
+    bsmlP = ff
+      .load()
+      .then((x) => {
+        document.fonts.add(x);
+      })
+      .catch(() => {
+        bsmlP = null;
+      });
+  }
+  return bsmlP;
+}
+
+// ---------- data halaman ----------
+type RawWord = [string, string, number] | ['e', string];
+type RawLine = ['h' | 'b', number] | (string | RawWord)[][];
 
 const cache = new Map<number, MushafPageData>();
 const pending = new Map<number, Promise<MushafPageData>>();
@@ -73,7 +122,7 @@ export function fetchPage(page: number): Promise<MushafPageData> {
   if (!p) {
     p = Promise.all([
       fetchMeta(),
-      fetch(`${BASE}mushaf/${String(page).padStart(3, '0')}.json`).then((r) => {
+      fetch(`${BASE}mushaf/${pad(page)}.json`).then((r) => {
         if (!r.ok) throw new Error('HTTP ' + r.status);
         return r.json() as Promise<RawLine[]>;
       }),
@@ -85,11 +134,16 @@ export function fetchPage(page: number): Promise<MushafPageData> {
           if (l[0] === 'b') return { type: 'basmalah', surah: l[1] as number };
           return {
             type: 'text',
-            segs: (l as (string | number)[][]).map((s) => {
+            segs: (l as (string | RawWord)[][]).map((s) => {
               const key = s[0] as string;
               const [surah, ayah] = key.split(':').map(Number);
-              const last = s[s.length - 1];
-              return { key, surah, ayah, words: s.slice(1).filter((x) => typeof x === 'string') as string[], end: typeof last === 'number' };
+              const words: PageWord[] = [];
+              let end: string | null = null;
+              (s.slice(1) as RawWord[]).forEach((w) => {
+                if (w[0] === 'e') end = w[1];
+                else words.push({ g: w[0], t: w[1], pos: w[2] as number, id: `${key}:${w[2]}` });
+              });
+              return { key, surah, ayah, words, end };
             }),
           };
         });
@@ -97,8 +151,9 @@ export function fetchPage(page: number): Promise<MushafPageData> {
         lines.forEach((l) => {
           if (l.type !== 'text') return;
           l.segs.forEach((s) => {
+            const txt = s.words.map((w) => w.t).join(' ');
             const a = map.get(s.key);
-            if (a) a.text += ' ' + s.words.join(' ');
+            if (a) a.text += (a.text && txt ? ' ' : '') + txt;
             else
               map.set(s.key, {
                 key: s.key,
@@ -109,7 +164,7 @@ export function fetchPage(page: number): Promise<MushafPageData> {
                 surahAyahs: m.surahs[s.surah - 1][1],
                 juz,
                 page,
-                text: s.words.join(' '),
+                text: txt,
               });
           });
         });
@@ -127,9 +182,9 @@ export function fetchPage(page: number): Promise<MushafPageData> {
 }
 
 export const surahArabic = (s: number) => meta?.surahs[s - 1]?.[0] ?? '';
-export const basmalahWords = () => meta?.basmalah ?? ['بِسۡمِ', 'ٱللَّهِ', 'ٱلرَّحۡمَٰنِ', 'ٱلرَّحِيمِ'];
+export const basmalahGlyph = () => meta?.bsml ?? '';
 
-/** Halaman tempat ayat tertentu berada. */
+/** Halaman tempat ayat tertentu berada (awal ayat). */
 export async function pageOf(surah: number, ayah = 1): Promise<number> {
   const m = await fetchMeta();
   let page = 1;
@@ -141,14 +196,31 @@ export async function pageOf(surah: number, ayah = 1): Promise<number> {
   return page;
 }
 
-/** Nomor ayat dengan angka Arab untuk tanda ۝ (font KFGQPC menggambarnya sebagai bulatan berhias). */
+/** Semua halaman yang memuat ayat from..to suatu surat. */
+export async function pagesFor(surah: number, from: number, to: number): Promise<number[]> {
+  const a = await pageOf(surah, from);
+  const b = await pageOf(surah, to);
+  const out: number[] = [];
+  for (let p = a; p <= b; p++) out.push(p);
+  // ayat bisa berlanjut ke halaman berikutnya
+  if (b < TOTAL_PAGES) {
+    const d = await fetchPage(b);
+    const last = d.ayahs[d.ayahs.length - 1];
+    if (last && last.surah === surah && last.ayah === to) {
+      const nx = await fetchPage(b + 1);
+      if (nx.ayahs[0]?.key === `${surah}:${to}`) out.push(b + 1);
+    }
+  }
+  return out;
+}
+
+/** Nomor ayat dengan angka Arab untuk font Hafs (dipakai di lembar terjemah). */
 export const ayahEnd = (n: number) => '۝' + String(n).replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[Number(d)]);
 
-/** Blok warna ala mushaf Tikrar: 15 baris dibagi 4 blok. */
+/** Blok warna ala mushaf Tikrar (cadangan bila halaman hanya berisi 1 ayat). */
 export const TIKRAR_BLOCKS = [
   [1, 4],
   [5, 8],
   [9, 11],
   [12, 15],
 ] as const;
-export const blockOfLine = (line: number) => TIKRAR_BLOCKS.findIndex(([a, b]) => line >= a && line <= b);

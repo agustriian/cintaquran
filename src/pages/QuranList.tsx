@@ -163,7 +163,7 @@ export default function QuranList() {
   const mode = useStore((s) => s.profile.readMode);
   return (
     <Page>
-      <PageHeader title="Al-Qur'an" kicker="Baca & dengarkan" />
+      <PageHeader title="Al-Qur'an" kicker="Baca & dengarkan" right={<Link to="/cari" className="btn-ghost" aria-label="Cari ayat"><Icon name="search" size={20} />Cari ayat</Link>} />
       {last && (
         <Link to={mode === 'mushaf' && last.page ? `/mushaf/${last.page}` : `/quran/${last.surah}?ayat=${last.ayah}`} className="relative mb-4 flex items-center gap-4 rounded-[24px] bg-teal-deep text-white p-4 overflow-hidden">
           <svg aria-hidden width="160" height="160" viewBox="0 0 260 260" className="absolute -right-10 -top-10 opacity-10">

@@ -2,6 +2,10 @@ import { useEffect } from 'react';
 import { HashRouter, Route, Routes } from 'react-router-dom';
 import Layout from './components/Layout';
 import Home from './pages/Home';
+import Dengar from './pages/Dengar';
+import Tilawah from './pages/Tilawah';
+import AsmaulHusna from './pages/AsmaulHusna';
+import Cari from './pages/Cari';
 import QuranList from './pages/QuranList';
 import QuranRead from './pages/QuranRead';
 import Setor from './pages/Setor';
@@ -20,6 +24,19 @@ import Tasbih from './pages/Tasbih';
 import Ramadhan from './pages/Ramadhan';
 import Mushaf, { MushafGo } from './pages/Mushaf';
 import InstallPrompt from './components/InstallPrompt';
+import ToastHost from './components/Toast';
+import { syncLocation } from './lib/location';
+
+/** Mode lokasi otomatis: perbarui jadwal sholat saat aplikasi dibuka / kembali dibuka. */
+function LocationSync() {
+  useEffect(() => {
+    syncLocation();
+    const v = () => document.visibilityState === 'visible' && syncLocation();
+    document.addEventListener('visibilitychange', v);
+    return () => document.removeEventListener('visibilitychange', v);
+  }, []);
+  return null;
+}
 import { useStore } from './lib/store';
 
 export default function App() {
@@ -51,10 +68,16 @@ export default function App() {
           <Route path="/dzikir" element={<Dzikir />} />
           <Route path="/tasbih" element={<Tasbih />} />
           <Route path="/ramadhan" element={<Ramadhan />} />
+          <Route path="/dengar" element={<Dengar />} />
+          <Route path="/tilawah" element={<Tilawah />} />
+          <Route path="/asmaul-husna" element={<AsmaulHusna />} />
+          <Route path="/cari" element={<Cari />} />
           <Route path="*" element={<Soon title="Halaman tidak ditemukan" notFound />} />
         </Route>
       </Routes>
       <InstallPrompt />
+      <LocationSync />
+      <ToastHost />
     </HashRouter>
   );
 }

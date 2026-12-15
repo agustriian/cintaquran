@@ -1,52 +1,83 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Icon from '../components/Icon';
 import { Page, PageHeader, Sheet } from '../components/ui';
 import { useNow } from '../lib/hooks';
-import { CITIES, fmtTime, hijriToday, nextPrayer } from '../lib/prayer';
-import { dayKey, setProfile, setState, useStore } from '../lib/store';
+import { chooseCity, loadKabKota, requestDeviceLocation, tzLabel, type KabKota } from '../lib/location';
+import { fmtTime, hijriToday, nextPrayer } from '../lib/prayer';
+import { dayKey, setState, useStore } from '../lib/store';
 
 export function LocationSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const p = useStore((s) => s.profile);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
-  const useGps = () => {
-    if (!navigator.geolocation) return setMsg('Perangkat tidak mendukung lokasi.');
+  const [q, setQ] = useState('');
+  const [all, setAll] = useState<KabKota[]>([]);
+  useEffect(() => {
+    if (open) loadKabKota().then(setAll);
+  }, [open]);
+  const norm = (x: string) => x.toLowerCase().replace(/^(kab\.|kota)\s+/, '').replace(/[^a-z0-9]/g, '');
+  const list = useMemo(() => {
+    const n = norm(q);
+    if (!n) return all.filter((c) => POPULAR.includes(c.name));
+    return all.filter((c) => norm(c.name).includes(n) || norm(c.prov).startsWith(n)).slice(0, 60);
+  }, [q, all]);
+
+  const useGps = async () => {
     setBusy(true);
-    navigator.geolocation.getCurrentPosition(
-      (p) => {
-        setProfile({ lat: p.coords.latitude, lng: p.coords.longitude, city: 'Lokasi saya', tz: Intl.DateTimeFormat().resolvedOptions().timeZone });
-        setBusy(false);
-        onClose();
-      },
-      () => {
-        setBusy(false);
-        setMsg('Izin lokasi ditolak. Pilih kota dari daftar.');
-      },
-      { timeout: 10000 },
-    );
+    setMsg('');
+    try {
+      await requestDeviceLocation();
+      onClose();
+    } catch (e) {
+      const code = (e as GeolocationPositionError)?.code;
+      setMsg(code === 1 ? 'Izin lokasi ditolak. Aktifkan izin lokasi untuk situs ini di pengaturan browser, atau pilih kota di bawah.' : 'Lokasi belum ketemu. Pastikan GPS menyala, atau pilih kota di bawah.');
+    }
+    setBusy(false);
   };
+  const auto = p.locMode === 'auto';
   return (
-    <Sheet open={open} onClose={onClose} title="Pilih lokasi">
-      <button className="btn-teal w-full mb-3" onClick={useGps} disabled={busy}>
-        {busy ? 'Mencari lokasi…' : 'Pakai lokasi saya sekarang'}
+    <Sheet open={open} onClose={onClose} title="Lokasi jadwal sholat">
+      <div className="rounded-2xl bg-teal-soft p-3 mb-3">
+        <p className="text-[11px] font-extrabold text-muted">Lokasi sekarang</p>
+        <p className="font-display text-lg font-bold leading-tight">
+          {p.city}
+          {p.prov ? `, ${p.prov}` : ''}
+        </p>
+        <p className="text-xs font-bold text-muted">
+          {tzLabel(p.tz)} · {auto ? 'otomatis mengikuti lokasi HP' : 'dipilih manual'}
+        </p>
+      </div>
+      <button className="btn-teal w-full mb-1.5" onClick={useGps} disabled={busy}>
+        <Icon name="compass" size={22} />
+        {busy ? 'Mencari lokasi HP…' : auto ? 'Perbarui dari lokasi HP' : 'Pakai lokasi HP (otomatis)'}
       </button>
+      <p className="text-[11px] text-muted mb-3 leading-snug">Mode otomatis: tiap aplikasi dibuka, jadwal menyesuaikan kota tempat HP berada, cocok kalau sering bepergian.</p>
       {msg && <p className="text-xs font-bold text-danger mb-2">{msg}</p>}
-      <div className="grid grid-cols-2 gap-2">
-        {CITIES.map((c) => (
+      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari kabupaten/kota, mis. Sidoarjo" aria-label="Cari kabupaten atau kota" className="w-full min-h-[46px] px-3 rounded-xl border border-line bg-bg text-sm font-semibold mb-2" />
+      <p className="text-[11px] font-extrabold text-muted mb-1.5">{q ? `${list.length} hasil` : 'Kota populer · ketik untuk cari 514 kab/kota se-Indonesia'}</p>
+      <div className="flex flex-col gap-1 max-h-[40vh] overflow-y-auto">
+        {list.map((c) => (
           <button
-            key={c.city}
-            className="btn-ghost"
+            key={c.name + c.prov}
             onClick={() => {
-              setProfile({ city: c.city, lat: c.lat, lng: c.lng, tz: c.tz });
+              chooseCity(c);
               onClose();
             }}
+            className={'flex items-center justify-between min-h-[48px] px-3 rounded-xl text-left border ' + (p.city === c.name && p.prov === c.prov ? 'bg-teal-soft border-teal' : 'border-transparent hover:bg-bg')}
           >
-            {c.city}
+            <span>
+              <span className="block text-sm font-bold">{c.name}</span>
+              <span className="block text-[11px] font-semibold text-muted">{c.prov}</span>
+            </span>
+            <span className="text-[11px] font-extrabold text-muted">{tzLabel(c.tz)}</span>
           </button>
         ))}
       </div>
     </Sheet>
   );
 }
+
+const POPULAR = ['Kota Jakarta Pusat', 'Kota Surabaya', 'Kab. Sidoarjo', 'Kota Bandung', 'Kota Semarang', 'Kota Yogyakarta', 'Kota Malang', 'Kota Medan', 'Kota Makassar', 'Kota Denpasar', 'Kota Palembang', 'Kota Balikpapan', 'Kota Banjarmasin', 'Kota Pekanbaru', 'Kota Padang', 'Kota Manado', 'Kota Jayapura'];
 
 export default function Sholat() {
   const p = useStore((s) => s.profile);
@@ -71,7 +102,7 @@ export default function Sholat() {
           {hh}:{mm}:{ss}
         </p>
         <p className="text-sm font-bold text-white/70 mt-1">
-          {fmtTime(np.time, p.tz)} · {p.city}
+          {fmtTime(np.time, p.tz)} {tzLabel(p.tz)} · {p.city}
         </p>
       </section>
 

@@ -1,11 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import Icon from '../components/Icon';
+import MushafPage, { type Decorate } from '../components/MushafPage';
 import { BackButton, ErrorBox, Skeleton } from '../components/ui';
+import { fetchPage, pagesFor, type MushafPageData } from '../lib/mushaf';
 import { useNow, useSurah } from '../lib/hooks';
 import { arabicWords, ayahAudio, normalizeArabic } from '../lib/quran';
 import { createRecognizer, matchWords, speechSupported, type Matcher, type WordState } from '../lib/speech';
-import { addXp, getState, setHafal, setState, useStore } from '../lib/store';
+import { addXp, getState, setHafal, setProfile, setState, useStore } from '../lib/store';
+import { feedbackBenar, feedbackSalah, hasilPesan, sfx } from '../lib/feedback';
+import { shareAchievement } from '../lib/sharecard';
+import { sendReport } from '../lib/report';
+import { JUZ30 } from '../lib/quran';
 
 type Mode = 'hidden' | 'awal' | 'samar';
 
@@ -14,6 +20,7 @@ interface W {
   norm: string;
   ayah: number;
   first: boolean;
+  id?: string; // id kata di mushaf ("s:a:pos") untuk tampilan mushaf
 }
 
 export default function SetorRun() {
@@ -25,14 +32,54 @@ export default function SetorRun() {
   const from = Math.max(1, Number(params.get('from')) || 1);
   const to = Math.min(data?.jumlahAyat ?? 999, Number(params.get('to')) || data?.jumlahAyat || 999);
 
+  // tampilan: mushaf (seperti mushaf cetak, 15 baris) atau per ayat (website)
+  const view = useStore((s) => s.profile.setorView ?? 'mushaf');
+  const [pages, setPages] = useState<MushafPageData[] | null>(null);
+  const [pagesErr, setPagesErr] = useState(false);
+  useEffect(() => {
+    if (view !== 'mushaf' || !data) return;
+    let alive = true;
+    setPages(null);
+    setPagesErr(false);
+    pagesFor(surah, from, to)
+      .then((ps) => Promise.all(ps.map((p) => fetchPage(p))))
+      .then((d) => alive && setPages(d))
+      .catch(() => alive && setPagesErr(true));
+    return () => {
+      alive = false;
+    };
+  }, [view, data, surah, from, to]);
+  const mushafOn = view === 'mushaf' && !pagesErr;
+
   const words: W[] = useMemo(() => {
     if (!data) return [];
     const out: W[] = [];
+    if (mushafOn) {
+      // kata diambil dari halaman mushaf supaya pencocokan suara = kata yang tampil
+      if (!pages) return [];
+      const seen = new Set<string>();
+      pages.forEach((pg) =>
+        pg.lines.forEach((l) => {
+          if (l.type !== 'text') return;
+          l.segs.forEach((sg) => {
+            if (sg.surah !== surah || sg.ayah < from || sg.ayah > to) return;
+            sg.words.forEach((w) => {
+              if (seen.has(w.id)) return;
+              seen.add(w.id);
+              const norm = normalizeArabic(w.t).replace(/\s/g, '');
+              if (norm) out.push({ text: w.t, norm, ayah: sg.ayah, first: w.pos === 1, id: w.id });
+            });
+          });
+        }),
+      );
+      return out;
+    }
     data.ayat
       .filter((a) => a.nomorAyat >= from && a.nomorAyat <= to)
       .forEach((a) => arabicWords(a.teksArab).forEach((t, i) => out.push({ text: t, norm: normalizeArabic(t).replace(/\s/g, ''), ayah: a.nomorAyat, first: i === 0 })));
     return out;
-  }, [data, from, to]);
+  }, [data, from, to, mushafOn, pages, surah]);
+  const idIndex = useMemo(() => new Map(words.map((w, i) => [w.id ?? '', i])), [words]);
 
   const [st, setSt] = useState<WordState[]>([]);
   const matcher = useRef<Matcher>({ ptr: 0, miss: 0, carry: '' });
@@ -43,6 +90,7 @@ export default function SetorRun() {
   const [err, setErr] = useState<string | null>(null);
   const [startAt] = useState(() => Date.now());
   const [finished, setFinished] = useState(false);
+  const [newHafal, setNewHafal] = useState(false);
   const recRef = useRef<ReturnType<typeof createRecognizer>>(null);
   const audio = useRef<HTMLAudioElement>(null);
   const now = useNow(1000);
@@ -84,6 +132,22 @@ export default function SetorRun() {
     return () => rec?.stop();
   }, [words]);
 
+  // umpan balik tiap satu ayat selesai dibaca
+  const lastPtr = useRef(0);
+  useEffect(() => {
+    const prev = lastPtr.current;
+    lastPtr.current = ptr;
+    if (ptr <= prev || !words.length) return;
+    const doneAyah = words[ptr - 1]?.ayah;
+    const nextAyah = words[ptr]?.ayah;
+    if (doneAyah === undefined || doneAyah === nextAyah) return;
+    const idx = words.map((w, i) => [w, i] as const).filter(([w]) => w.ayah === doneAyah).map(([, i]) => i);
+    const bad = idx.some((i) => st[i] === 'skip' || st[i] === 'wrong');
+    if (bad) feedbackSalah('Ketuk kata merah untuk mendengar bacaan yang benar.');
+    else if (ptr < words.length) feedbackBenar();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ptr]);
+
   useEffect(() => {
     if (words.length && ptr >= words.length && !finished) {
       recRef.current?.stop();
@@ -98,9 +162,11 @@ export default function SetorRun() {
   const wrong = st.filter((s) => s === 'wrong').length;
   const peek = st.filter((s) => s === 'peek').length;
   const ayatCount = to - from + 1;
+  const lancar = words.length ? Math.round((ok / words.length) * 100) : 0;
   useEffect(() => {
     if (!finished || saved.current || !data) return;
     saved.current = true;
+    sfx.selesai();
     const mistakes = skip + wrong;
     const xp = ayatCount * 5 + (mistakes === 0 ? 10 : 0);
     addXp(xp, ayatCount);
@@ -108,6 +174,7 @@ export default function SetorRun() {
     const reachedEnd = Math.max(prev?.ayahDone ?? 0, to) >= data.jumlahAyat;
     const status = reachedEnd ? (prev?.status === 'hafal' && mistakes === 0 ? 'lancar' : prev?.status === 'lancar' ? 'lancar' : 'hafal') : 'sedang';
     setHafal(surah, { status, ayahDone: Math.max(prev?.ayahDone ?? 0, to), lastReview: new Date().toISOString(), mistakes: mistakes + peek });
+    if (reachedEnd && prev?.status !== 'hafal' && prev?.status !== 'lancar') setNewHafal(true);
     const nextFrom = to >= data.jumlahAyat ? null : to + 1;
     setState((s) => ({
       ...s,
@@ -159,8 +226,35 @@ export default function SetorRun() {
     return <span key={i} aria-label="Kata belum dibaca" className={'inline-block h-[18px] rounded-full ' + (isCur ? 'bg-teal-soft ring-2 ring-teal ring-offset-2 ring-offset-card' : 'bg-line')} style={{ width: Math.max(28, Math.min(130, w.norm.length * 13)) }} />;
   };
 
+  const decorate: Decorate = (w, seg) => {
+    const inRange = seg.surah === surah && seg.ayah >= from && seg.ayah <= to;
+    if (!inRange) return { cls: 'sw-out' };
+    if (!w) return {};
+    const i = idIndex.get(w.id);
+    if (i === undefined) return {};
+    const s = st[i];
+    const cur = i === ptr && !finished;
+    if (s === 'ok') return { cls: 'sw-ok' };
+    if (s === 'peek') return { cls: 'sw-peek' };
+    if (s === 'skip' || s === 'wrong') return { cls: 'sw-err', onTap: () => playAyah(seg.ayah), label: 'Kata salah, ketuk untuk dengar bacaan yang benar' };
+    if (mode === 'samar') return { cls: 'sw-samar' + (cur ? ' sw-cur' : '') };
+    if (mode === 'awal' && w.pos === 1) return { cls: 'sw-awal' + (cur ? ' sw-cur' : '') };
+    return { cls: 'sw-hid' + (cur ? ' sw-cur' : ''), label: 'Kata belum dibaca' };
+  };
+
+  // tampilan mushaf: ikuti kata yang sedang dibaca
+  useEffect(() => {
+    if (!mushafOn) return;
+    const el = document.querySelector('.sw-cur');
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    if (r.top < 90 || r.bottom > window.innerHeight - 260) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }, [ptr, mushafOn]);
+
+  const hasErrAny = st.some((x) => x === 'skip' || x === 'wrong');
+
   return (
-    <div className="max-w-3xl mx-auto px-4 md:px-8 pb-72">
+    <div className={'mx-auto px-4 md:px-8 pb-72 ' + (mushafOn ? 'max-w-[680px]' : 'max-w-3xl')}>
       <audio ref={audio} preload="none" />
       <header className="flex items-center gap-3 pt-5 pb-3">
         <BackButton to="/setor" />
@@ -179,6 +273,23 @@ export default function SetorRun() {
 
       {data && (
         <>
+          <div className="flex items-center justify-between gap-2 mb-2.5">
+            <span className="text-xs font-extrabold text-muted">Tampilan</span>
+            <div role="tablist" aria-label="Tampilan setoran" className="flex gap-1 p-1 rounded-2xl bg-card border border-line">
+              {(
+                [
+                  ['mushaf', 'Mushaf'],
+                  ['ayat', 'Per ayat'],
+                ] as const
+              ).map(([k, l]) => (
+                <button key={k} role="tab" aria-selected={view === k} onClick={() => setProfile({ setorView: k })} className={'min-h-[36px] px-3.5 rounded-xl text-xs font-extrabold ' + (view === k ? 'bg-teal text-white' : 'text-muted')}>
+                  {l}
+                </button>
+              ))}
+            </div>
+          </div>
+          {pagesErr && view === 'mushaf' && <p className="text-xs font-bold text-coral-ink bg-coral-soft rounded-xl px-3 py-2 mb-3">Halaman mushaf belum bisa dimuat, sementara ditampilkan per ayat.</p>}
+
           {!finished && (
             <div role="tablist" aria-label="Mode hafalan" className="grid grid-cols-3 gap-1.5 p-1.5 rounded-2xl bg-card border border-line mb-4">
               {(
@@ -200,10 +311,31 @@ export default function SetorRun() {
               <div className="flex justify-center mb-2">
                 <Icon name={skip + wrong === 0 ? 'trophy' : 'check'} size={56} />
               </div>
-              <p className="font-display text-2xl font-bold">{skip + wrong === 0 ? 'MasyaAllah, lancar!' : 'Setoran selesai'}</p>
-              <p className="text-sm text-muted font-semibold mt-1">
-                {ayatCount} ayat · +{ayatCount * 5 + (skip + wrong === 0 ? 10 : 0)} XP
+              <p className="font-display text-2xl font-bold">{hasilPesan(lancar).title}</p>
+              <p className="text-sm text-muted font-semibold mt-1">{hasilPesan(lancar).sub}</p>
+              <p className="text-sm font-extrabold mt-2">
+                Kelancaran {lancar}% · {ayatCount} ayat · +{ayatCount * 5 + (skip + wrong === 0 ? 10 : 0)} XP
               </p>
+              <div className="flex flex-col gap-2 mt-4">
+                <button className="btn bg-[#25D366] text-white min-h-[48px]" onClick={() => sendReport({ surahName: data.namaLatin, surah, from, to, lancar, salah: skip + wrong, intip: peek, seconds: Math.round((Date.now() - startAt) / 1000) })}>
+                  Kirim laporan setoran ke WA (guru / orang tua)
+                </button>
+                {newHafal && (
+                  <button
+                    className="btn-teal min-h-[48px]"
+                    onClick={() => {
+                      const all30 = JUZ30.every((n) => ['hafal', 'lancar'].includes(getState().hafalan[n]?.status ?? ''));
+                      shareAchievement(
+                        all30
+                          ? { kicker: 'Prestasi hafalan', title: 'Hafal Juz 30!', arab: 'جُزْءُ عَمَّ', sub: 'Alhamdulillah, seluruh surat Juz 30 sudah dihafal. Semoga Allah jaga dan berkahi.', name: getState().profile.name }
+                          : { kicker: 'Prestasi hafalan', title: `Hafal Surat ${data.namaLatin}`, arab: data.nama, sub: `Alhamdulillah, ${data.jumlahAyat} ayat sudah dihafal. Semoga menjadi cahaya di dunia dan akhirat.`, name: getState().profile.name },
+                      );
+                    }}
+                  >
+                    Bagikan kartu prestasi: hafal {data.namaLatin}
+                  </button>
+                )}
+              </div>
               <div className="flex flex-wrap gap-2 justify-center mt-4">
                 <button
                   className="btn-ghost"
@@ -229,6 +361,17 @@ export default function SetorRun() {
             </section>
           )}
 
+          {mushafOn && !pages && <Skeleton className="h-[560px]" />}
+          {mushafOn && pages && (
+            <section aria-label="Mushaf hafalan" className="flex flex-col gap-3">
+              {pages.map((pg) => (
+                <MushafPage key={pg.page} page={pg.page} decorate={decorate} />
+              ))}
+              {hasErrAny && <p className="text-xs font-bold text-danger text-center">Ada kata terlewat/salah (merah). Ketuk kata merah untuk mendengar bacaan yang benar.</p>}
+            </section>
+          )}
+
+          {!mushafOn && (
           <section aria-label="Mushaf hafalan" className="card px-4 py-2">
             {from === 1 && surah !== 1 && surah !== 9 && (
               <p lang="ar" dir="rtl" className="font-arabic text-center text-2xl leading-loose text-muted border-b border-dashed border-line py-2">
@@ -261,6 +404,7 @@ export default function SetorRun() {
               );
             })}
           </section>
+          )}
 
           <section aria-label="Ringkasan" className="grid grid-cols-3 gap-2.5 mt-4">
             {[
