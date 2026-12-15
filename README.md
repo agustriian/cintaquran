@@ -18,6 +18,7 @@ Gratis, tanpa iklan. by: agustriian
 ## Baru di versi 2.4
 
 - **Mushaf persis mushaf cetak**: tata letak Mushaf Madinah cetakan 1405 H (KFGQPC V1), sama dengan mushaf cetak yang umum di Indonesia dan aplikasi Quran Best. Tiap halaman memakai font glyph King Fahd Complex sendiri, jadi bentuk huruf, baris dan letak kata sama dengan cetakan. Font & data ada di `public/qpc1` dan `public/mushaf` (sumber di `public/mushaf/SOURCES.md`).
+- **Jadwal sholat sesuai lokasi HP**: pilih "Pakai lokasi HP" sekali, lalu tiap aplikasi dibuka jadwal otomatis mengikuti kota tempat HP berada (WIB/WITA/WIT ikut menyesuaikan). Bisa juga cari manual dari 514 kabupaten/kota se-Indonesia (data koordinat: cahyadsn/wilayah, MIT).
 - **Setor hafalan bisa tampilan Mushaf atau Per ayat**: tampilan mushaf seperti Tarteel, kata yang belum dibaca disembunyikan di tempatnya, kata benar jadi hijau, kata salah merah.
 
 ## Baru di versi 2.3

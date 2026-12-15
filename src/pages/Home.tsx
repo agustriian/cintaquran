@@ -10,6 +10,8 @@ import { fetchSurah } from '../lib/quran';
 import { shareAyatCard } from '../lib/sharecard';
 import { waLink } from '../lib/support';
 import { ramadhanInfo } from './Ramadhan';
+import { LocationSheet } from './Sholat';
+import { requestDeviceLocation } from '../lib/location';
 
 const DAILY_REFS: [number, number][] = [
   [94, 6], [13, 28], [3, 139], [29, 69], [94, 5], [65, 3], [39, 53], [2, 286], [20, 114], [2, 152], [93, 5], [8, 46],
@@ -93,6 +95,18 @@ export default function Home() {
   const dzikirSub = dz?.[dzKey]?.length ? `${dz[dzKey].length}/19 dzikir ${dzKey}` : `Dzikir ${dzKey} & doa harian`;
   const dateStr = now.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
+  const [loc, setLoc] = useState(false);
+  const [locBusy, setLocBusy] = useState(false);
+  const locate = async () => {
+    setLocBusy(true);
+    try {
+      await requestDeviceLocation();
+    } catch {
+      setLoc(true);
+    }
+    setLocBusy(false);
+  };
+
   const markPrev = () =>
     prev &&
     setState((x) => ({ ...x, sholat: { ...x.sholat, [dk]: { ...(x.sholat[dk] || {}), [prev.key]: true } } }));
@@ -132,7 +146,10 @@ export default function Home() {
             })}
           </Link>
           <p className="mt-2.5 text-[13px] font-bold">
-            {np.name} dalam <span className="text-[#FFB49E]">{left}</span> · {p.city}
+            {np.name} dalam <span className="text-[#FFB49E]">{left}</span> ·{' '}
+            <button onClick={() => setLoc(true)} className="underline underline-offset-2 decoration-white/40" aria-label={`Lokasi jadwal sholat: ${p.city}. Ketuk untuk ganti`}>
+              {p.city}
+            </button>
             {prev && !prevDone && (
               <>
                 {' · '}
@@ -143,6 +160,17 @@ export default function Home() {
             )}
             {prev && prevDone && <span className="text-white/70"> · {prev.name} sudah ditandai</span>}
           </p>
+          {!p.locMode && (
+            <div className="mt-3 rounded-2xl bg-white/10 p-3 flex flex-wrap items-center gap-2">
+              <p className="text-[13px] font-bold flex-1 min-w-[200px]">Jadwal sholat masih untuk {p.city}. Sesuaikan dengan kotamu?</p>
+              <button onClick={locate} disabled={locBusy} className="h-10 px-3.5 rounded-xl bg-coral text-white text-[13px] font-extrabold">
+                {locBusy ? 'Mencari…' : 'Pakai lokasi HP'}
+              </button>
+              <button onClick={() => setLoc(true)} className="h-10 px-3.5 rounded-xl bg-white/15 text-[13px] font-extrabold">
+                Pilih kota
+              </button>
+            </div>
+          )}
         </div>
       </header>
 
@@ -275,6 +303,7 @@ export default function Home() {
           </div>
         </div>
       </Page>
+      <LocationSheet open={loc} onClose={() => setLoc(false)} />
     </div>
   );
 }

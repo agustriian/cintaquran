@@ -27,6 +27,9 @@ export interface State {
     readMode: 'mushaf' | 'ayat';
     tikrar?: boolean; // blok warna 4 bagian di mushaf
     setorView?: 'mushaf' | 'ayat'; // tampilan setor hafalan
+    prov?: string; // provinsi lokasi sholat
+    locMode?: 'auto' | 'manual'; // auto = ikuti GPS HP; belum diisi = belum pernah memilih
+    locAt?: number;
   };
   xp: number;
   days: Record<string, { ayat: number; xp: number; udzur?: boolean }>;

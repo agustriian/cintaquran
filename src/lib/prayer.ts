@@ -39,18 +39,6 @@ export function qibla(lat: number, lng: number) {
   return Qibla(new Coordinates(lat, lng));
 }
 
-export const CITIES = [
-  { city: 'Jakarta', lat: -6.2088, lng: 106.8456, tz: 'Asia/Jakarta' },
-  { city: 'Bandung', lat: -6.9175, lng: 107.6191, tz: 'Asia/Jakarta' },
-  { city: 'Semarang', lat: -6.9667, lng: 110.4167, tz: 'Asia/Jakarta' },
-  { city: 'Yogyakarta', lat: -7.7956, lng: 110.3695, tz: 'Asia/Jakarta' },
-  { city: 'Surabaya', lat: -7.2575, lng: 112.7521, tz: 'Asia/Jakarta' },
-  { city: 'Sidoarjo', lat: -7.4478, lng: 112.7183, tz: 'Asia/Jakarta' },
-  { city: 'Malang', lat: -7.9666, lng: 112.6326, tz: 'Asia/Jakarta' },
-  { city: 'Medan', lat: 3.5952, lng: 98.6722, tz: 'Asia/Jakarta' },
-  { city: 'Denpasar', lat: -8.6705, lng: 115.2126, tz: 'Asia/Makassar' },
-  { city: 'Makassar', lat: -5.1477, lng: 119.4327, tz: 'Asia/Makassar' },
-];
 
 export function hijriToday(date = new Date()) {
   try {

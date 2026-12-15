@@ -20,6 +20,18 @@ import Tasbih from './pages/Tasbih';
 import Ramadhan from './pages/Ramadhan';
 import Mushaf, { MushafGo } from './pages/Mushaf';
 import InstallPrompt from './components/InstallPrompt';
+import { syncLocation } from './lib/location';
+
+/** Mode lokasi otomatis: perbarui jadwal sholat saat aplikasi dibuka / kembali dibuka. */
+function LocationSync() {
+  useEffect(() => {
+    syncLocation();
+    const v = () => document.visibilityState === 'visible' && syncLocation();
+    document.addEventListener('visibilitychange', v);
+    return () => document.removeEventListener('visibilitychange', v);
+  }, []);
+  return null;
+}
 import { useStore } from './lib/store';
 
 export default function App() {
@@ -55,6 +67,7 @@ export default function App() {
         </Route>
       </Routes>
       <InstallPrompt />
+      <LocationSync />
     </HashRouter>
   );
 }
