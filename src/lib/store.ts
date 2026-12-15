@@ -26,6 +26,7 @@ export interface State {
     dark: boolean;
     readMode: 'mushaf' | 'ayat';
     tikrar?: boolean; // blok warna 4 bagian di mushaf
+    setorView?: 'mushaf' | 'ayat'; // tampilan setor hafalan
   };
   xp: number;
   days: Record<string, { ayat: number; xp: number; udzur?: boolean }>;

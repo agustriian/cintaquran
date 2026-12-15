@@ -15,9 +15,13 @@ Gratis, tanpa iklan. by: agustriian
 - Responsive: navigasi bawah di HP, sidebar di tablet/laptop, baca 2 kolom di laptop
 - PWA: bisa di-install ke layar utama, teks Al-Qur'an yang pernah dibuka tersedia offline
 
+## Baru di versi 2.4
+
+- **Mushaf persis mushaf cetak**: tata letak Mushaf Madinah cetakan 1405 H (KFGQPC V1), sama dengan mushaf cetak yang umum di Indonesia dan aplikasi Quran Best. Tiap halaman memakai font glyph King Fahd Complex sendiri, jadi bentuk huruf, baris dan letak kata sama dengan cetakan. Font & data ada di `public/qpc1` dan `public/mushaf` (sumber di `public/mushaf/SOURCES.md`).
+- **Setor hafalan bisa tampilan Mushaf atau Per ayat**: tampilan mushaf seperti Tarteel, kata yang belum dibaca disembunyikan di tempatnya, kata benar jadi hijau, kata salah merah.
+
 ## Baru di versi 2.3
 
-- **Mushaf standar 15 baris** (Mushaf Madinah 604 halaman): setiap baris, kata, kepala surat dan basmalah jatuh persis seperti mushaf cetak, dengan font resmi KFGQPC Hafs. Data halaman ada di `public/mushaf` (tidak perlu internet untuk teksnya; sumber & lisensi di `public/mushaf/SOURCES.md`).
 - **Blok warna ala Tikrar**: tombol 4 kotak berwarna membagi tiap halaman jadi 4 blok (batas blok di akhir ayat), plus tombol "Ulang blok" untuk memutar murottal satu blok ×1/×3/×5/×10.
 - **Game baru: Tebak Arti Surat** (nama surat → arti, dan arti → nama surat).
 - Tombol WhatsApp "Lapor masalah" dan "Kirim saran" dihapus dari Profil.

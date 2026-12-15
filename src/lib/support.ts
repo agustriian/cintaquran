@@ -1,6 +1,6 @@
 // Kontak pengembang lewat WhatsApp.
 export const WA_NUMBER = '6285755643820';
-export const APP_VERSION = '2.3';
+export const APP_VERSION = '2.4';
 
 export function waLink(kind: 'bantuan' | 'saran' | 'bug' | 'dukung') {
   const device = typeof navigator !== 'undefined' ? navigator.userAgent.replace(/\s+/g, ' ').slice(0, 120) : '';

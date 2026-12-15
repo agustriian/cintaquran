@@ -176,6 +176,7 @@ const HARAKAT = /[ؐ-ًؚ-ٰٟۖ-ۭ࣓-ࣿـ]/g;
 export function normalizeArabic(s: string): string {
   return s
     .replace(HARAKAT, '')
+    .replace(/\u0640/g, '') // tatweel (ـ) dalam teks Utsmani
     .replace(/[آأإٱٲٳ]/g, 'ا')
     .replace(/ى/g, 'ي')
     .replace(/ة/g, 'ه')

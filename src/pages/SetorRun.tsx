@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import Icon from '../components/Icon';
+import MushafPage, { type Decorate } from '../components/MushafPage';
 import { BackButton, ErrorBox, Skeleton } from '../components/ui';
+import { fetchPage, pagesFor, type MushafPageData } from '../lib/mushaf';
 import { useNow, useSurah } from '../lib/hooks';
 import { arabicWords, ayahAudio, normalizeArabic } from '../lib/quran';
 import { createRecognizer, matchWords, speechSupported, type Matcher, type WordState } from '../lib/speech';
-import { addXp, getState, setHafal, setState, useStore } from '../lib/store';
+import { addXp, getState, setHafal, setProfile, setState, useStore } from '../lib/store';
 
 type Mode = 'hidden' | 'awal' | 'samar';
 
@@ -14,6 +16,7 @@ interface W {
   norm: string;
   ayah: number;
   first: boolean;
+  id?: string; // id kata di mushaf ("s:a:pos") untuk tampilan mushaf
 }
 
 export default function SetorRun() {
@@ -25,14 +28,54 @@ export default function SetorRun() {
   const from = Math.max(1, Number(params.get('from')) || 1);
   const to = Math.min(data?.jumlahAyat ?? 999, Number(params.get('to')) || data?.jumlahAyat || 999);
 
+  // tampilan: mushaf (seperti mushaf cetak, 15 baris) atau per ayat (website)
+  const view = useStore((s) => s.profile.setorView ?? 'mushaf');
+  const [pages, setPages] = useState<MushafPageData[] | null>(null);
+  const [pagesErr, setPagesErr] = useState(false);
+  useEffect(() => {
+    if (view !== 'mushaf' || !data) return;
+    let alive = true;
+    setPages(null);
+    setPagesErr(false);
+    pagesFor(surah, from, to)
+      .then((ps) => Promise.all(ps.map((p) => fetchPage(p))))
+      .then((d) => alive && setPages(d))
+      .catch(() => alive && setPagesErr(true));
+    return () => {
+      alive = false;
+    };
+  }, [view, data, surah, from, to]);
+  const mushafOn = view === 'mushaf' && !pagesErr;
+
   const words: W[] = useMemo(() => {
     if (!data) return [];
     const out: W[] = [];
+    if (mushafOn) {
+      // kata diambil dari halaman mushaf supaya pencocokan suara = kata yang tampil
+      if (!pages) return [];
+      const seen = new Set<string>();
+      pages.forEach((pg) =>
+        pg.lines.forEach((l) => {
+          if (l.type !== 'text') return;
+          l.segs.forEach((sg) => {
+            if (sg.surah !== surah || sg.ayah < from || sg.ayah > to) return;
+            sg.words.forEach((w) => {
+              if (seen.has(w.id)) return;
+              seen.add(w.id);
+              const norm = normalizeArabic(w.t).replace(/\s/g, '');
+              if (norm) out.push({ text: w.t, norm, ayah: sg.ayah, first: w.pos === 1, id: w.id });
+            });
+          });
+        }),
+      );
+      return out;
+    }
     data.ayat
       .filter((a) => a.nomorAyat >= from && a.nomorAyat <= to)
       .forEach((a) => arabicWords(a.teksArab).forEach((t, i) => out.push({ text: t, norm: normalizeArabic(t).replace(/\s/g, ''), ayah: a.nomorAyat, first: i === 0 })));
     return out;
-  }, [data, from, to]);
+  }, [data, from, to, mushafOn, pages, surah]);
+  const idIndex = useMemo(() => new Map(words.map((w, i) => [w.id ?? '', i])), [words]);
 
   const [st, setSt] = useState<WordState[]>([]);
   const matcher = useRef<Matcher>({ ptr: 0, miss: 0, carry: '' });
@@ -159,8 +202,35 @@ export default function SetorRun() {
     return <span key={i} aria-label="Kata belum dibaca" className={'inline-block h-[18px] rounded-full ' + (isCur ? 'bg-teal-soft ring-2 ring-teal ring-offset-2 ring-offset-card' : 'bg-line')} style={{ width: Math.max(28, Math.min(130, w.norm.length * 13)) }} />;
   };
 
+  const decorate: Decorate = (w, seg) => {
+    const inRange = seg.surah === surah && seg.ayah >= from && seg.ayah <= to;
+    if (!inRange) return { cls: 'sw-out' };
+    if (!w) return {};
+    const i = idIndex.get(w.id);
+    if (i === undefined) return {};
+    const s = st[i];
+    const cur = i === ptr && !finished;
+    if (s === 'ok') return { cls: 'sw-ok' };
+    if (s === 'peek') return { cls: 'sw-peek' };
+    if (s === 'skip' || s === 'wrong') return { cls: 'sw-err', onTap: () => playAyah(seg.ayah), label: 'Kata salah, ketuk untuk dengar bacaan yang benar' };
+    if (mode === 'samar') return { cls: 'sw-samar' + (cur ? ' sw-cur' : '') };
+    if (mode === 'awal' && w.pos === 1) return { cls: 'sw-awal' + (cur ? ' sw-cur' : '') };
+    return { cls: 'sw-hid' + (cur ? ' sw-cur' : ''), label: 'Kata belum dibaca' };
+  };
+
+  // tampilan mushaf: ikuti kata yang sedang dibaca
+  useEffect(() => {
+    if (!mushafOn) return;
+    const el = document.querySelector('.sw-cur');
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    if (r.top < 90 || r.bottom > window.innerHeight - 260) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }, [ptr, mushafOn]);
+
+  const hasErrAny = st.some((x) => x === 'skip' || x === 'wrong');
+
   return (
-    <div className="max-w-3xl mx-auto px-4 md:px-8 pb-72">
+    <div className={'mx-auto px-4 md:px-8 pb-72 ' + (mushafOn ? 'max-w-[680px]' : 'max-w-3xl')}>
       <audio ref={audio} preload="none" />
       <header className="flex items-center gap-3 pt-5 pb-3">
         <BackButton to="/setor" />
@@ -179,6 +249,23 @@ export default function SetorRun() {
 
       {data && (
         <>
+          <div className="flex items-center justify-between gap-2 mb-2.5">
+            <span className="text-xs font-extrabold text-muted">Tampilan</span>
+            <div role="tablist" aria-label="Tampilan setoran" className="flex gap-1 p-1 rounded-2xl bg-card border border-line">
+              {(
+                [
+                  ['mushaf', 'Mushaf'],
+                  ['ayat', 'Per ayat'],
+                ] as const
+              ).map(([k, l]) => (
+                <button key={k} role="tab" aria-selected={view === k} onClick={() => setProfile({ setorView: k })} className={'min-h-[36px] px-3.5 rounded-xl text-xs font-extrabold ' + (view === k ? 'bg-teal text-white' : 'text-muted')}>
+                  {l}
+                </button>
+              ))}
+            </div>
+          </div>
+          {pagesErr && view === 'mushaf' && <p className="text-xs font-bold text-coral-ink bg-coral-soft rounded-xl px-3 py-2 mb-3">Halaman mushaf belum bisa dimuat, sementara ditampilkan per ayat.</p>}
+
           {!finished && (
             <div role="tablist" aria-label="Mode hafalan" className="grid grid-cols-3 gap-1.5 p-1.5 rounded-2xl bg-card border border-line mb-4">
               {(
@@ -229,6 +316,17 @@ export default function SetorRun() {
             </section>
           )}
 
+          {mushafOn && !pages && <Skeleton className="h-[560px]" />}
+          {mushafOn && pages && (
+            <section aria-label="Mushaf hafalan" className="flex flex-col gap-3">
+              {pages.map((pg) => (
+                <MushafPage key={pg.page} page={pg.page} decorate={decorate} />
+              ))}
+              {hasErrAny && <p className="text-xs font-bold text-danger text-center">Ada kata terlewat/salah (merah). Ketuk kata merah untuk mendengar bacaan yang benar.</p>}
+            </section>
+          )}
+
+          {!mushafOn && (
           <section aria-label="Mushaf hafalan" className="card px-4 py-2">
             {from === 1 && surah !== 1 && surah !== 9 && (
               <p lang="ar" dir="rtl" className="font-arabic text-center text-2xl leading-loose text-muted border-b border-dashed border-line py-2">
@@ -261,6 +359,7 @@ export default function SetorRun() {
               );
             })}
           </section>
+          )}
 
           <section aria-label="Ringkasan" className="grid grid-cols-3 gap-2.5 mt-4">
             {[
