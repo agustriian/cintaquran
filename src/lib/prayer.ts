@@ -1,3 +1,4 @@
+import { formatHijri } from './hijri';
 import { CalculationMethod, Coordinates, Madhab, PrayerTimes, Qibla } from 'adhan';
 
 // Perhitungan offline. Parameter mendekati Kemenag RI (Subuh 20°, Isya 18°) + ihtiyat 2 menit.
@@ -41,9 +42,5 @@ export function qibla(lat: number, lng: number) {
 
 
 export function hijriToday(date = new Date()) {
-  try {
-    return new Intl.DateTimeFormat('id-u-ca-islamic-umalqura', { day: 'numeric', month: 'long', year: 'numeric' }).format(date);
-  } catch {
-    return '';
-  }
+  return formatHijri(date);
 }
