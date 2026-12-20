@@ -1,3 +1,4 @@
+import { toHijri, type Hijri } from '../lib/hijri';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import Icon from '../components/Icon';
@@ -10,14 +11,8 @@ import { dayKey, setState, useStore, type RamadhanDay, type RamadhanYear, type S
 // Tanggal Ramadhan dihitung dengan kalender Umm al-Qura di perangkat.
 // Awal Ramadhan di Indonesia ditetapkan sidang isbat, jadi bisa digeser ±1 hari.
 
-function hijri(d: Date) {
-  try {
-    const parts = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura', { day: 'numeric', month: 'numeric', year: 'numeric' }).formatToParts(d);
-    const get = (t: string) => parseInt(parts.find((p) => p.type === t)?.value ?? '0', 10);
-    return { day: get('day'), month: get('month'), year: get('year') };
-  } catch {
-    return null;
-  }
+function hijri(d: Date): Hijri | null {
+  return toHijri(d);
 }
 
 const atNoon = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12);
